@@ -177,13 +177,17 @@ export function questionPrompt(question, locale) {
   return prompt;
 }
 
-export function reviewQuestion(question, locale, answer, points) {
+export function questionExplanation(question, locale) {
   const explanation = question.explanation[locale] ?? question.explanation.en;
+  return typeof explanation === "string" && explanation.trim() ? explanation : question.origin;
+}
+
+export function reviewQuestion(question, locale, answer, points) {
   return {
     ...questionPrompt(question, locale),
     answer,
     points,
     inmu: question.inmu,
-    explanation: typeof explanation === "string" && explanation.trim() ? explanation : question.origin,
+    explanation: questionExplanation(question, locale),
   };
 }

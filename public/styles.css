@@ -1,5 +1,6 @@
 :root {
   color-scheme: light;
+  scrollbar-gutter: stable;
   --desk: #dcd6c8;
   --paper: #faf5e6;
   --paper-under-1: #f2ebda;
@@ -282,6 +283,11 @@ h2:focus {
   visibility: hidden;
   pointer-events: none;
   z-index: 1;
+}
+
+/* Size the results sheet from its own content so opening a panel only adds height below it. */
+.paper-stack:has(#results:not(.sheet-inactive)) > .sheet-inactive {
+  display: none;
 }
 
 /* Continuous Ruled Answer-Sheet Table Frame */
@@ -818,52 +824,47 @@ progress::-moz-progress-bar {
   padding-top: 20px;
 }
 
-/* Collapsible Drawers Below Result Card (解析 / 问卷 / 投稿) */
+/* Result controls and panels */
 .results-drawers {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  display: grid;
   gap: 8px;
   margin-top: 14px;
 }
 
-.paper-drawer {
+.result-panel-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.result-panel-buttons > button {
   min-width: 0;
+  min-height: 40px;
+  padding: 7px 10px;
   border: 1px solid var(--omr-rule);
   border-radius: 2px;
   background: var(--paper-tint);
-}
-
-.paper-drawer>summary {
-  display: flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 7px 14px;
   color: var(--ink-soft);
   font-size: 0.88rem;
   font-weight: 700;
-  cursor: pointer;
-  user-select: none;
+  overflow-wrap: anywhere;
 }
 
-.paper-drawer>summary:hover {
+.result-panel-buttons > button:hover {
   color: var(--ink);
   background: rgba(47, 62, 78, 0.05);
 }
 
-.paper-drawer[open] {
-  flex: 1 0 100%;
-  border-color: var(--omr-frame);
-  background: var(--paper-cell);
+.result-panel-buttons > button[aria-expanded="true"] {
+  border-color: var(--slate);
+  background: var(--slate);
+  color: var(--paper);
 }
 
-.paper-drawer[open]>summary {
-  border-bottom: 1px solid var(--omr-rule);
-  background: var(--paper-tint);
-  color: var(--slate);
-}
-
-.drawer-table {
+.result-panel {
+  min-width: 0;
+  border: 1px solid var(--omr-frame);
+  border-radius: 2px;
   background: var(--paper-cell);
 }
 
@@ -944,6 +945,24 @@ progress::-moz-progress-bar {
   line-height: 1.55;
 }
 
+.translation-current,
+.translation-replacement {
+  grid-column: 1 / -1;
+}
+
+.translation-current {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.translation-current p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 /* Contribution Form Fields & Paper Modals */
 .survey-status {
   margin: 12px 0 0;
@@ -961,6 +980,10 @@ progress::-moz-progress-bar {
   min-width: 0;
 }
 
+.drawer-content > .contribution-fields:first-child {
+  margin-top: 0;
+}
+
 .contribution-fields label {
   display: grid;
   gap: 5px;
@@ -972,15 +995,20 @@ progress::-moz-progress-bar {
   grid-column: 1 / -1;
 }
 
+.contribution-fields select,
 .contribution-fields textarea {
   width: 100%;
-  min-height: 64px;
+  min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--border-paper);
   border-radius: 2px;
   background: var(--paper);
   color: var(--ink);
   font-weight: 400;
+}
+
+.contribution-fields textarea {
+  min-height: 64px;
   resize: vertical;
 }
 
@@ -1251,6 +1279,7 @@ progress::-moz-progress-bar {
   }
 
   .locale-picker select,
+  .contribution-fields select,
   .contribution-fields textarea {
     font-size: 16px;
   }
@@ -1271,6 +1300,15 @@ progress::-moz-progress-bar {
 
   .paper-stack::after {
     transform: translate(-2px, 2px) rotate(-0.2deg);
+  }
+
+  /* Tall result panels can send the rotated paper edges beyond the viewport. */
+  .paper-stack:has(.result-panel:not([hidden]))::before {
+    transform: translate(3px, 4px);
+  }
+
+  .paper-stack:has(.result-panel:not([hidden]))::after {
+    transform: translate(-2px, 2px);
   }
 
   .sheet {
@@ -1435,14 +1473,18 @@ progress::-moz-progress-bar {
     width: 100%;
   }
 
-  .results-drawers {
-    margin-top: 12px;
+  .results-drawers,
+  .result-panel-buttons {
     gap: 6px;
   }
 
-  .paper-drawer>summary {
+  .results-drawers {
+    margin-top: 12px;
+  }
+
+  .result-panel-buttons > button {
     min-height: 36px;
-    padding: 6px 10px;
+    padding: 6px 5px;
     font-size: 0.81rem;
   }
 

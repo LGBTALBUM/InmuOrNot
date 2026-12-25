@@ -9,6 +9,11 @@ const surveyModal = byId("survey-modal");
 const uniformModal = byId("uniform-modal");
 const sourceModal = byId("source-modal");
 const contributionForm = byId("contribution-form");
+const translationForm = byId("translation-form");
+const translationQuestion = byId("translation-question");
+const translationField = byId("translation-field");
+const translationText = byId("translation-text");
+const resultPanelButtons = document.querySelectorAll(".result-panel-buttons > button");
 const views = ["intro", "quiz", "results"];
 const answerButtons = [byId("pick-yes"), byId("pick-no")];
 const prevButton = byId("prev-question");
@@ -68,6 +73,11 @@ function setLocale(next) {
     "contribution-ko": strings.contribution.fields[2], "contribution-en": strings.contribution.fields[3],
     "contribution-zh-tw": strings.contribution.fields[4], "contribution-ca-es": strings.contribution.fields[5],
     "submit-contribution": byId("submit-contribution").disabled ? strings.working : strings.contribution.send,
+    "translation-title": strings.translation.title, "translation-question-label": strings.translation.question,
+    "translation-field-label": strings.translation.field, "translation-prompt-option": strings.translation.prompt,
+    "translation-explanation-option": strings.translation.explanation,
+    "translation-current-label": strings.translation.current, "translation-text-label": strings.translation.replacement,
+    "submit-translation": byId("submit-translation").disabled ? strings.working : strings.translation.send,
   };
   for (const [id, label] of Object.entries(labels)) byId(id).textContent = label;
   answerButtons.forEach((button, index) => button.setAttribute("aria-label", strings.choices[index]));
@@ -85,10 +95,17 @@ function setStartLabel(busy = false) {
   byId("start").disabled = busy;
 }
 
-function closeResultOverlays() {
-  for (const id of ["review-details", "contribution-details"]) {
-    byId(id).open = false;
+function showResultPanel(panelId) {
+  for (const button of resultPanelButtons) {
+    const id = button.getAttribute("aria-controls");
+    const expanded = id === panelId;
+    button.setAttribute("aria-expanded", String(expanded));
+    byId(id).hidden = !expanded;
   }
+}
+
+function closeResultOverlays() {
+  showResultPanel(null);
   for (const modal of [surveyModal, uniformModal, sourceModal]) {
     if (modal.open) modal.close();
   }
@@ -283,7 +300,7 @@ async function start() {
   }
 }
 
-function surveyField(name, title, labels, required, columns) {
+function surveyField(name, title, labels, required, columns, selected) {
   const group = element("fieldset", "choice-group");
   group.append(element("legend", "", title));
   const grid = element("div", "choice-grid");
@@ -295,7 +312,7 @@ function surveyField(name, title, labels, required, columns) {
     input.name = name;
     input.value = key;
     input.required = required && index === 0;
-    input.checked = key === "skip";
+    input.checked = key === selected;
     option.append(input, element("span", "", labels[key]));
     grid.append(option);
   }
@@ -316,6 +333,16 @@ function gradeIcon(correct) {
   path.setAttribute("stroke-linejoin", "round");
   svg.append(path);
   return svg;
+}
+
+function updateTranslationPreview() {
+  const item = state.reviewItems[Number(translationQuestion.value)];
+  const isPrompt = translationField.value === "prompt";
+  byId("translation-current").textContent = isPrompt ? item.text : item.explanation;
+  translationText.maxLength = isPrompt ? 180 : 800;
+  translationText.value = "";
+  notice("translation-error");
+  notice("translation-status");
 }
 
 function renderResults(result) {
@@ -349,6 +376,17 @@ function renderResults(result) {
   }));
 
   closeResultOverlays();
+  state.reviewItems = result.results;
+  translationQuestion.replaceChildren(...result.results.map((item, index) => {
+    const option = element("option", "", item.text);
+    option.value = String(index);
+    return option;
+  }));
+  translationForm.reset();
+  byId("translation-fields").disabled = false;
+  byId("submit-translation").disabled = false;
+  byId("submit-translation").textContent = strings.translation.send;
+  updateTranslationPreview();
   notice("survey-error");
   notice("survey-status");
   notice("contribution-error");
@@ -358,10 +396,11 @@ function renderResults(result) {
     uniformModal.showModal();
     byId("uniform-retake").focus();
   } else if (result.offerSurvey) {
+    const nativeLanguage = { "zh-Hans": "zh", "ca-ES": "ca" }[language] ?? language;
     byId("survey-fields").replaceChildren(
       surveyField("familiarity", strings.familiarity, strings.familiarityOptions, true, 2),
       surveyField("approach", strings.approach, strings.approachOptions, true, 1),
-      surveyField("nativeLanguage", strings.native, strings.languageOptions, false, 3),
+      surveyField("nativeLanguage", strings.native, strings.languageOptions, false, 3, nativeLanguage),
     );
     surveyModal.showModal();
   }
@@ -482,6 +521,44 @@ contributionForm.addEventListener("submit", async (event) => {
   }
 });
 
+translationQuestion.addEventListener("change", updateTranslationPreview);
+translationField.addEventListener("change", updateTranslationPreview);
+translationForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const round = state;
+  const button = byId("submit-translation");
+  if (stage !== "results" || !round || button.disabled) return;
+  const strings = copy[language];
+  const text = translationText.value.trim();
+  notice("translation-error");
+  notice("translation-status");
+  if (!text || text === byId("translation-current").textContent.trim()) {
+    notice("translation-error", strings.translation.invalid);
+    return;
+  }
+  const fields = byId("translation-fields");
+  fields.disabled = true;
+  button.disabled = true;
+  button.textContent = strings.working;
+  try {
+    await post("translation-suggestions", {
+      ticket: round.ticket, questionIndex: Number(translationQuestion.value), field: translationField.value, text,
+    });
+    if (state !== round) return;
+    translationText.value = "";
+    notice("translation-status", strings.translation.received);
+  } catch (failure) {
+    if (state !== round) return;
+    notice("translation-error", failure.message === "invalid_translation" ? strings.translation.invalid : errorMessage(failure));
+  } finally {
+    if (state === round) {
+      fields.disabled = false;
+      button.disabled = false;
+      button.textContent = strings.translation.send;
+    }
+  }
+});
+
 function home() {
   clearInterval(timerInterval);
   state = null;
@@ -521,6 +598,12 @@ byId("close-uniform").addEventListener("click", () => closeDialog(uniformModal))
 byId("open-source").addEventListener("click", () => sourceModal.showModal());
 byId("close-source").addEventListener("click", () => closeDialog(sourceModal));
 byId("source-go").addEventListener("click", () => closeDialog(sourceModal));
+for (const button of resultPanelButtons) {
+  button.addEventListener("click", () => {
+    const id = button.getAttribute("aria-controls");
+    showResultPanel(byId(id).hidden ? id : null);
+  });
+}
 for (const modal of [surveyModal, uniformModal, sourceModal]) {
   modal.addEventListener("click", (event) => {
     if (event.target === modal) closeDialog(modal);

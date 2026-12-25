@@ -47,6 +47,11 @@ export const copy = {
       fields: ["简体中文", "日语", "韩语", "英语", "繁体中文", "加泰罗尼亚语"], origin: "出处（作品、场景或链接）",
       send: "提交题目", received: "投稿已收到，等待审核。", invalid: "请填写至少一种语言的题面和出处。",
     },
+    translation: {
+      title: "翻译建议", question: "题目", field: "修改哪一项", prompt: "题面", explanation: "解析",
+      current: "当前内容", replacement: "建议改为", send: "提交建议",
+      received: "已收到修改建议，等待审核。", invalid: "请输入与当前内容不同的文字。",
+    },
   },
   ja: {
     language: "表示言語", meta: "全10問・制限時間2分", title: "淫夢厨調査票", department: "風紀委員会",
@@ -99,6 +104,11 @@ export const copy = {
       fields: ["簡体字中国語", "日本語", "韓国語", "英語", "繁体字中国語", "カタルーニャ語"],
       origin: "出典（作品名、場面、リンクなど）",
       send: "問題を送る", received: "投稿を受け付けました。確認をお待ちください。", invalid: "問題文と出典を入力してください。",
+    },
+    translation: {
+      title: "翻訳の提案", question: "問題", field: "修正箇所", prompt: "問題文", explanation: "解説",
+      current: "現在の文面", replacement: "修正案", send: "修正案を送る",
+      received: "修正案を受け付けました。確認をお待ちください。", invalid: "現在の文面とは異なる文章を入力してください。",
     },
   },
   ko: {
@@ -153,6 +163,11 @@ export const copy = {
       origin: "출처 (작품, 장면 또는 링크)",
       send: "문제 제출", received: "제보가 접수됐습니다. 검토를 기다려 주세요.", invalid: "문제와 출처를 입력해 주세요.",
     },
+    translation: {
+      title: "번역 제안", question: "문제", field: "수정할 항목", prompt: "문제", explanation: "해설",
+      current: "현재 문구", replacement: "수정 제안 문구", send: "제안 보내기",
+      received: "수정 제안이 접수됐습니다. 검토를 기다려 주세요.", invalid: "현재 문구와 다른 내용을 입력해 주세요.",
+    },
   },
   en: {
     language: "Interface language", meta: "10 questions · 2-minute limit", title: "Inmu Fan Investigation", department: "Disciplinary Committee",
@@ -206,6 +221,11 @@ export const copy = {
       origin: "Source (work, scene, or link)",
       send: "Submit question", received: "Your suggestion is waiting for review.", invalid: "Enter a question in at least one language and include its source.",
     },
+    translation: {
+      title: "Translation suggestions", question: "Question", field: "Text to change", prompt: "Question text", explanation: "Explanation",
+      current: "Current text", replacement: "Suggested wording", send: "Send suggestion",
+      received: "Your suggestion is waiting for review.", invalid: "Enter wording that differs from the current text.",
+    },
   },
 
   "zh-TW": {
@@ -255,6 +275,11 @@ export const copy = {
       fields: ["簡體中文", "日文", "韓文", "英文", "繁體中文", "加泰隆尼亞文"],
       origin: "出處（作品、場景或連結）",
       send: "提交題目", received: "已收到投稿，等待審核。", invalid: "請至少填寫一種語言的題面和出處。",
+    },
+    translation: {
+      title: "翻譯建議", question: "題目", field: "修改哪一項", prompt: "題面", explanation: "解析",
+      current: "目前內容", replacement: "建議改為", send: "提交建議",
+      received: "已收到修改建議，等待審核。", invalid: "請輸入與目前內容不同的文字。",
     },
   },
   "ca-ES": {
@@ -310,6 +335,11 @@ export const copy = {
       origin: "Font (obra, escena o enllaç)",
       send: "Envia la pregunta", received: "Hem rebut la proposta. Espera que la revisem.",
       invalid: "Escriu la pregunta en almenys una llengua i n'indica la font.",
+    },
+    translation: {
+      title: "Suggeriments de traducció", question: "Pregunta", field: "Text que vols canviar", prompt: "Enunciat", explanation: "Explicació",
+      current: "Text actual", replacement: "Text proposat", send: "Envia la proposta",
+      received: "Hem rebut la proposta i la revisarem.", invalid: "Escriu un text diferent de l’actual.",
     },
   },
 };

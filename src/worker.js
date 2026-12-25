@@ -1,6 +1,6 @@
 import { surveyOptions } from "../public/survey.js";
 import { locales, quizBank, quizSetup } from "./question-bank.js";
-import { MAX_SCORE, QUESTION_COUNT, buildQuiz, questionPrompt, reviewQuestion } from "./questions.js";
+import { MAX_SCORE, QUESTION_COUNT, buildQuiz, questionExplanation, questionPrompt, reviewQuestion } from "./questions.js";
 import { openQuiz, sealQuiz } from "./tickets.js";
 
 const quizLifetime = 30 * 60 * 1000;
@@ -187,6 +187,12 @@ async function feedback(body, session, env, questions) {
   return Response.json({ received: true }, { headers });
 }
 
+async function suggestionId(parts) {
+  const payload = new TextEncoder().encode(JSON.stringify(parts));
+  const digest = await crypto.subtle.digest("SHA-256", payload);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 async function contribute(body, env) {
   const fields = [
     body["zh-Hans"] ?? "", body.ja ?? "", body.ko ?? "", body.en ?? "",
@@ -203,9 +209,7 @@ async function contribute(body, env) {
 
   // Retries of the same submission should leave one entry in the review queue.
   const identityTexts = texts.slice(4).some(Boolean) ? texts : texts.slice(0, 4);
-  const payload = new TextEncoder().encode(JSON.stringify([identityTexts, origin]));
-  const digest = await crypto.subtle.digest("SHA-256", payload);
-  const id = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const id = await suggestionId([identityTexts, origin]);
   await env.DB.prepare(`
     INSERT INTO question_contributions (id, zh, ja, ko, en, zh_tw, ca_es, origin)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -214,16 +218,41 @@ async function contribute(body, env) {
   return Response.json({ received: true }, { headers });
 }
 
+async function suggestTranslation(body, session, env, questions) {
+  const { questionIndex, field, text } = body;
+  if (!Number.isInteger(questionIndex) || questionIndex < 0 || questionIndex >= questions.length
+    || (field !== "prompt" && field !== "explanation") || typeof text !== "string") {
+    return error("invalid_translation", 400);
+  }
+  const question = questions[questionIndex];
+  const current = field === "prompt" ? question.text[session.locale] : questionExplanation(question, session.locale);
+  const replacement = text.trim();
+  if (!replacement || replacement.length > (field === "prompt" ? 180 : 800) || replacement === current.trim()) {
+    return error("invalid_translation", 400);
+  }
+  const attempt = await env.DB.prepare("SELECT id FROM attempts WHERE id = ?").bind(session.id).first();
+  if (!attempt) return error("not_submitted", 409);
+
+  const key = [question.id, session.bankRevision, session.locale, field];
+  const id = await suggestionId([...key, replacement]);
+  await env.DB.prepare(`
+    INSERT INTO translation_suggestions (id, question_id, bank_revision, locale, field, current_text, suggested_text)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (id) DO NOTHING
+  `).bind(id, ...key, current, replacement).run();
+  return Response.json({ received: true }, { headers });
+}
+
 const routes = new Map([
   ["/api/quiz", start],
   ["/api/submit", submit],
   ["/api/feedback", feedback],
   ["/api/contributions", contribute],
+  ["/api/translation-suggestions", suggestTranslation],
 ]);
 
 // Per-IP limits (Workers Rate Limiting bindings). Missing binding or errors fail open.
-async function limited(request, env, route) {
-  const limiter = route === contribute ? env.CONTRIBUTE_LIMITER : env.API_LIMITER;
+async function limited(request, limiter) {
   if (!limiter) return false;
   try {
     const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
@@ -243,11 +272,12 @@ export default {
     const origin = request.headers.get("Origin");
     if (origin && origin !== url.origin) return error("invalid_origin", 403);
 
-    if (await limited(request, env, route)) {
+    const isContribution = route === contribute || route === suggestTranslation;
+    if (await limited(request, isContribution ? env.CONTRIBUTE_LIMITER : env.API_LIMITER)) {
       return Response.json({ error: "rate_limited" }, { status: 429, headers: { ...headers, "Retry-After": "60" } });
     }
 
-    const body = await readBody(request, route === contribute ? 10_240 : 4096);
+    const body = await readBody(request, isContribution ? 10_240 : 4096);
     if (!body) return error("invalid_request", 400);
     try {
       if (route === start || route === contribute) return await route(body, env);

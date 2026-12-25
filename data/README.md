@@ -28,3 +28,12 @@ RETURNING revision, published_at;
 
 Worker 约每两分钟按需刷新题库缓存，各语种的学习权重约每五分钟刷新。开卷凭证绑定当时的版本，旧版本可供已开卷的用户交卷和查看解析。下架某题时，在 `questions` 把 `enabled` 改为 `0`，然后发布新版本。改动题意或标准答案时用新 ID，学习统计会按新题累积。
 
+## 翻译建议
+
+交卷后提交的翻译建议会进入 D1 的 `translation_suggestions`。在控制台查看待审建议。
+
+```sql
+SELECT * FROM translation_suggestions
+WHERE status = 'pending'
+ORDER BY submitted_at;
+```

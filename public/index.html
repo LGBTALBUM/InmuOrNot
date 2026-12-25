@@ -149,15 +149,48 @@
         </div>
 
         <div class="results-drawers">
-          <details id="review-details" class="paper-drawer">
-            <summary id="review-summary">题目解析</summary>
-            <div class="drawer-table">
-              <ol id="review" class="review"></ol>
-            </div>
-          </details>
+          <div class="result-panel-buttons">
+            <button id="review-summary" type="button" aria-controls="review-details" aria-expanded="false">题目解析</button>
+            <button id="translation-title" type="button" aria-controls="translation-details" aria-expanded="false">翻译建议</button>
+            <button id="contribution-title" type="button" aria-controls="contribution-details" aria-expanded="false">我要贡献题目</button>
+          </div>
 
-          <details id="contribution-details" class="paper-drawer">
-            <summary id="contribution-title">我要贡献题目</summary>
+          <section id="review-details" class="result-panel" aria-labelledby="review-summary" hidden>
+            <ol id="review" class="review"></ol>
+          </section>
+
+          <section id="translation-details" class="result-panel" aria-labelledby="translation-title" hidden>
+            <form id="translation-form" class="drawer-content" action="/api/translation-suggestions" method="post">
+              <fieldset id="translation-fields" class="contribution-fields">
+                <label>
+                  <span id="translation-question-label"></span>
+                  <select id="translation-question" name="questionIndex" required></select>
+                </label>
+                <label>
+                  <span id="translation-field-label"></span>
+                  <select id="translation-field" name="field">
+                    <option id="translation-prompt-option" value="prompt"></option>
+                    <option id="translation-explanation-option" value="explanation"></option>
+                  </select>
+                </label>
+                <div class="translation-current">
+                  <span id="translation-current-label"></span>
+                  <p id="translation-current"></p>
+                </div>
+                <label class="translation-replacement">
+                  <span id="translation-text-label"></span>
+                  <textarea id="translation-text" name="text" rows="3" maxlength="180" required></textarea>
+                </label>
+              </fieldset>
+              <div class="sheet-actions">
+                <button id="submit-translation" type="submit" class="primary"></button>
+              </div>
+              <p id="translation-status" class="survey-status" role="status" hidden></p>
+              <p id="translation-error" class="notice" role="alert" hidden></p>
+            </form>
+          </section>
+
+          <section id="contribution-details" class="result-panel" aria-labelledby="contribution-title" hidden>
             <form id="contribution-form" class="drawer-content" action="/api/contributions" method="post"
               aria-describedby="contribution-help">
               <p id="contribution-help" class="lead"></p>
@@ -197,7 +230,7 @@
               <p id="contribution-status" class="survey-status" role="status" hidden></p>
               <p id="contribution-error" class="notice" role="alert" hidden></p>
             </form>
-          </details>
+          </section>
         </div>
       </section>
     </div>

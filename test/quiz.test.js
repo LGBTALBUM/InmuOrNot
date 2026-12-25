@@ -47,6 +47,8 @@ test("all quiz languages provide the survey, contribution and verdict labels", (
   for (const locale of bank.locales) {
     const strings = copy[locale];
     assert.deepEqual(Object.keys(strings).sort(), Object.keys(copy.en).sort());
+    assert.deepEqual(Object.keys(strings.translation).sort(), Object.keys(copy.en.translation).sort());
+    assert.ok(Object.values(strings.translation).every((label) => label.trim()));
     for (const [field, key] of [["familiarity", "familiarityOptions"], ["approach", "approachOptions"], ["nativeLanguage", "languageOptions"]]) {
       assert.ok(surveyOptions[field].every((option) => strings[key][option]?.trim()), `${locale} ${field}`);
     }
@@ -465,6 +467,46 @@ test("a full survey merges counters without expanding the locale's JSON into row
   }
   const saved = db.prepare("SELECT counters FROM learning WHERE locale = 'en'").first("counters");
   assert.deepEqual(JSON.parse(saved), expected);
+});
+
+test("translation suggestions capture the reviewed text and stay pending for manual review", async () => {
+  const { data: { ticket } } = await post("quiz", { locale: "ca-ES" });
+  const questionIndex = 3;
+  const proposal = { ticket, questionIndex, field: "prompt", text: " Un altre enunciat. " };
+  const suggest = (fields = {}) => post("translation-suggestions", { ...proposal, ...fields });
+  assert.equal((await suggest({ ticket: undefined })).status, 400);
+  assert.equal((await suggest()).status, 409);
+
+  const { data: { results } } = await post("submit", { ticket, answers: Array(10).fill(null) });
+  const item = results[questionIndex];
+  assert.equal((await suggest({ questionIndex: 10 })).status, 400);
+  assert.equal((await suggest({ field: "answer" })).status, 400);
+  assert.equal((await suggest({ text: item.text })).status, 400);
+  assert.equal((await suggest({ text: "x".repeat(181) })).status, 400);
+  assert.equal((await suggest({ field: "explanation", text: "x".repeat(801) })).status, 400);
+
+  const accepted = { status: 200, data: { received: true } };
+  const retries = await Promise.all([suggest({ locale: "en", current_text: "tampered" }), suggest()]);
+  assert.deepEqual(retries, [accepted, accepted]);
+  const explanation = "Una altra explicació. ".repeat(12).trim();
+  assert.deepEqual(await suggest({ field: "explanation", text: explanation }), accepted);
+
+  const { id } = bank.questions.find((question) => question.text["ca-ES"] === item.text);
+  const read = (field) => db.prepare("SELECT * FROM translation_suggestions WHERE field = ?").bind(field).first();
+  assert.equal(db.prepare("SELECT count(*) AS total FROM translation_suggestions").first("total"), 2);
+  for (const [field, current, replacement] of [
+    ["prompt", item.text, proposal.text.trim()],
+    ["explanation", item.explanation, explanation],
+  ]) {
+    const row = read(field);
+    assert.equal(row.question_id, id);
+    assert.equal(row.bank_revision, latest.revision);
+    assert.equal(row.locale, "ca-ES");
+    assert.equal(row.current_text, current);
+    assert.equal(row.suggested_text, replacement);
+    assert.equal(row.status, "pending");
+  }
+  assert.equal(db.prepare("SELECT ca_es FROM questions WHERE id = ?").bind(id).first("ca_es"), item.text);
 });
 
 test("contributions accept six languages and keep legacy submissions deduplicated", async () => {
