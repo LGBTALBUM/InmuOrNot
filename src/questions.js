@@ -1,20 +1,9 @@
-import bank from "../data/questions.json" with { type: "json" };
-
 const QUESTION_CANDIDATES = 24;
 export const QUESTION_COUNT = 10;
 export const MAX_SCORE = 100;
 const questionsPerAnswer = QUESTION_COUNT / 2;
 const averageItemPoints = MAX_SCORE / QUESTION_COUNT;
 const minimumItemPoints = 5;
-export const locales = bank.locales;
-export const questionById = new Map(bank.questions.map((question) => [question.id, question]));
-
-let version;
-export function bankVersion() {
-  version ??= crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(bank)))
-    .then((hash) => Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join(""));
-  return version;
-}
 
 function questionWeights(id, counters) {
   const count = counters[id + ":total"] ?? 0;
@@ -31,10 +20,10 @@ function questionWeights(id, counters) {
   };
 }
 
-function localePools(locale, counters) {
+export function calibrateQuestions(questions, locale, counters) {
   const yes = [];
   const no = [];
-  for (const question of bank.questions) {
+  for (const question of questions) {
     if (typeof question.text[locale] !== "string") continue;
     (question.inmu ? yes : no).push(questionWeights(question.id, counters));
   }
@@ -151,8 +140,7 @@ function apportionPoints(items) {
   return points;
 }
 
-export function buildQuiz(locale, counters) {
-  const { yes, no, bankSpread } = localePools(locale, counters);
+export function buildQuiz({ yes, no, bankSpread }) {
   let items = drawCandidate(yes, no);
   if (bankSpread > 0) {
     let best = candidateQuality(items, bankSpread);
@@ -173,8 +161,7 @@ export function buildQuiz(locale, counters) {
   return { ids: items.map((item) => item.id), points: apportionPoints(items) };
 }
 
-export function questionPrompt(id, locale) {
-  const question = questionById.get(id);
+export function questionPrompt(question, locale) {
   const prompt = { text: question.text[locale] };
   if (locale === "ja") return prompt;
 
@@ -190,13 +177,13 @@ export function questionPrompt(id, locale) {
   return prompt;
 }
 
-export function reviewQuestion(id, locale, answer, points) {
-  const question = questionById.get(id);
+export function reviewQuestion(question, locale, answer, points) {
+  const explanation = question.explanation[locale];
   return {
-    ...questionPrompt(id, locale),
+    ...questionPrompt(question, locale),
     answer,
     points,
     inmu: question.inmu,
-    explanation: question.explanation[locale] ?? question.origin,
+    explanation: typeof explanation === "string" && explanation.trim() ? explanation : question.origin,
   };
 }

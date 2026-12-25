@@ -1,0 +1,67 @@
+name: Cloudflare
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26'
+      - run: node --test --test-isolation=none
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26'
+      - name: Install Wrangler
+        run: npm install --global wrangler@4.177.0
+      - name: Check Worker bundle
+        run: wrangler deploy --dry-run --outdir "$RUNNER_TEMP/inmu-worker"
+      - name: Apply D1 migrations and deploy Worker
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          QUIZ_SECRET: ${{ secrets.QUIZ_SECRET }}
+        shell: bash
+        run: |
+          if [[ -z "$CLOUDFLARE_ACCOUNT_ID" || -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo "::error::Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in repository Actions secrets."
+            exit 1
+          fi
+          if [[ ! "$QUIZ_SECRET" =~ ^[A-Za-z0-9_-]{43}$ ]]; then
+            echo "::error::Set QUIZ_SECRET to a 32-byte base64url secret in repository Actions secrets."
+            exit 1
+          fi
+
+          secrets_file="$(mktemp --suffix=.json "$RUNNER_TEMP/inmu-secrets.XXXXXX")"
+          trap 'rm -f -- "$secrets_file"' EXIT
+          node -e 'require("node:fs").writeFileSync(process.argv[1], JSON.stringify({ QUIZ_SECRET: process.env.QUIZ_SECRET }))' "$secrets_file"
+
+          wrangler d1 migrations apply DB --remote
+          wrangler deploy --secrets-file "$secrets_file"

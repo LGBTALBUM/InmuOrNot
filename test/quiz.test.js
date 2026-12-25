@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { after, before, test } from "node:test";
 import { createDevServer, openLocalDb } from "../scripts/dev.js";
 import bank from "../data/questions.json" with { type: "json" };
-import { MAX_SCORE, buildQuiz, questionById, questionPrompt } from "../src/questions.js";
+import { MAX_SCORE, buildQuiz, calibrateQuestions, questionPrompt } from "../src/questions.js";
+import worker from "../src/worker.js";
 
 let db;
 let server;
 let base;
+const questionById = new Map(bank.questions.map((question) => [question.id, question]));
 
 before(async () => {
   db = openLocalDb();
@@ -52,16 +55,77 @@ test("opening a round returns localized prompts and a ticket without writing an 
     assert.equal(labels.filter((label) => !label).length, 5);
   }
   const local = bank.questions.find((question) => question.id === "pingwei-why-yelling");
-  assert.deepEqual(questionPrompt(local.id, "zh-Hans"), {
+  assert.deepEqual(questionPrompt(local, "zh-Hans"), {
     text: local.text["zh-Hans"], japanese: local.text.ja, kana: local.kana, romaji: local.romaji,
   });
-  assert.deepEqual(questionPrompt(local.id, "ja"), { text: local.text.ja });
+  assert.deepEqual(questionPrompt(local, "ja"), { text: local.text.ja });
   for (const question of bank.questions) {
     if (question.romaji !== null) {
       assert.match(question.romaji, /^[\x20-\x7E]+$/, `Expected pure ASCII romaji for ${question.id}`);
     }
   }
   assert.equal(countAttempts(), before);
+});
+
+test("publishing new questions refreshes new quizzes and preserves open quizzes", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const localDb = openLocalDb();
+  t.after(() => localDb.close());
+  const reads = [];
+  const binding = {
+    ...localDb,
+    prepare(sql) {
+      if (sql.startsWith("SELECT")) reads.push(sql);
+      return localDb.prepare(sql);
+    },
+  };
+  const env = {
+    DB: binding,
+    QUIZ_SECRET: randomBytes(32).toString("base64url"),
+    SURVEY_PERCENT: "100",
+  };
+  const request = async (path, body, database = binding) => {
+    const response = await worker.fetch(new Request("http://localhost/api/" + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }), { ...env, DB: database });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const before = await request("quiz", { locale: "zh-Hans" });
+  assert.equal(reads.length, 2);
+  await request("quiz", { locale: "zh-Hans" });
+  assert.equal(reads.length, 2);
+
+  const publish = () => localDb.prepare(`
+    INSERT INTO question_bank_versions (questions)
+    VALUES ((SELECT questions FROM question_bank_publishable))
+    RETURNING revision
+  `).first("revision");
+  localDb.prepare("UPDATE questions SET enabled = 0").run();
+  assert.throws(publish, /NOT NULL/);
+  localDb.prepare("UPDATE questions SET enabled = 1, zh = '新版 ' || zh, inmu = 1 - inmu").run();
+  localDb.prepare("INSERT INTO questions (id, inmu, zh, source_locale, origin) VALUES (?, ?, ?, ?, ?)")
+    .bind("new-example", 1, "新版 新题", "zh-Hans", "测试出处").run();
+  assert.equal(publish(), 2);
+  const contents = localDb.prepare("SELECT questions FROM question_bank_versions WHERE revision = 2").first("questions");
+  assert.equal(JSON.parse(contents).length, bank.questions.length + 1);
+
+  const cached = await request("quiz", { locale: "zh-Hans" });
+  assert.ok(cached.questions.every(({ text }) => !text.startsWith("新版 ")));
+  assert.equal(reads.length, 2);
+  now += 2 * 60 * 1000 + 1;
+  const updated = await request("quiz", { locale: "zh-Hans" });
+  assert.ok(updated.questions.every(({ text }) => text.startsWith("新版 ")));
+  assert.equal(reads.length, 4);
+
+  const originalAnswers = before.questions.map(({ text }) => bank.questions.find((item) => item.text["zh-Hans"] === text).inmu);
+  const result = await request("submit", { ticket: before.ticket, answers: originalAnswers }, { ...binding });
+  assert.equal(result.score, MAX_SCORE);
+  assert.deepEqual(result.results.map(({ text }) => text), before.questions.map(({ text }) => text));
+  assert.ok(reads.some((sql) => sql.includes("WHERE revision = ?")));
 });
 
 test("one answer sheet is graded and exact retries return the same result", async () => {
@@ -184,11 +248,12 @@ test("balanced sheets round the locale's bank baselines to 100 and cover all tie
     return seed / 2 ** 32;
   };
   for (const locale of bank.locales) {
-    assert.deepEqual(buildQuiz(locale, {}).points, Array(10).fill(10));
+    assert.deepEqual(buildQuiz(calibrateQuestions(bank.questions, locale, {})).points, Array(10).fill(10));
     const { counters, baselines } = trainingFixture(locale);
+    const calibration = calibrateQuestions(bank.questions, locale, counters);
     const seen = new Set();
     for (let round = 0; round < 200; round++) {
-      const { ids, points } = buildQuiz(locale, counters);
+      const { ids, points } = buildQuiz(calibration);
       assert.equal(new Set(ids).size, 10);
       assert.equal(ids.filter((id) => questionById.get(id).inmu).length, 5);
       assert.equal(points.reduce((sum, value) => sum + value, 0), MAX_SCORE);
@@ -215,7 +280,7 @@ test("when every sampled sheet is too easy, same-answer swaps recover a mixed sh
     counters[id + ":total"] = 200;
     counters[id + ":correct"] = easy.has(id) ? 200 : 0;
   }
-  const { ids, points } = buildQuiz("ja", counters);
+  const { ids, points } = buildQuiz(calibrateQuestions(bank.questions, "ja", counters));
   assert.equal(new Set(ids).size, 10);
   assert.equal(ids.filter((id) => questionById.get(id).inmu).length, 5);
   assert.equal(points.reduce((sum, value) => sum + value, 0), MAX_SCORE);
@@ -238,7 +303,7 @@ test("a bank without an exact rounding solution spreads the minimum point correc
     counters[id + ":expertCorrect"] = easy ? 14 : 13;
     baselines.set(id, easy ? 8 : 12);
   }
-  const { ids, points } = buildQuiz("ja", counters);
+  const { ids, points } = buildQuiz(calibrateQuestions(bank.questions, "ja", counters));
   assert.equal(points.reduce((sum, value) => sum + value, 0), MAX_SCORE);
   // Five 8-or-12 point items alongside five 10-point items total 98 or 102 at best.
   const corrections = ids.map((id, index) => Math.abs(points[index] - (baselines.get(id) ?? 10)));
@@ -247,6 +312,8 @@ test("a bank without an exact rounding solution spreads the minimum point correc
 });
 
 test("opening a quiz locks the points from its own language's calibration", async (t) => {
+  const afterCacheExpiry = Date.now() + 5 * 60 * 1000 + 1;
+  t.mock.method(Date, "now", () => afterCacheExpiry);
   const save = (locale, data) => db.prepare("INSERT OR REPLACE INTO learning (locale, counters) VALUES (?, ?)")
     .bind(locale, JSON.stringify(data)).run();
   t.after(() => db.prepare("DELETE FROM learning WHERE locale IN ('ja', 'en')").run());
