@@ -18,6 +18,10 @@
       "database_id": "6be92ebe-014c-4b63-a101-c67ae99982c3"
     }
   ],
+  "ratelimits": [
+    { "name": "API_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
+    { "name": "CONTRIBUTE_LIMITER", "namespace_id": "1002", "simple": { "limit": 3, "period": 60 } }
+  ],
   "vars": { "SURVEY_PERCENT": "1" },
   "triggers": { "crons": ["17 3 * * *"] }
 }

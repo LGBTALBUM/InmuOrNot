@@ -255,8 +255,29 @@
     </div>
   </dialog>
 
+  <dialog id="source-modal" class="paper-modal source-modal" aria-labelledby="source-title">
+    <div class="modal-surface">
+      <div class="modal-header">
+        <span id="source-department" class="modal-badge">风纪委员会</span>
+        <button id="close-source" type="button" class="modal-close" aria-label="×">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5 5L15 15M15 5L5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <h2 id="source-title"></h2>
+        <p id="source-body" class="uniform-lead"></p>
+        <div class="sheet-actions modal-actions">
+          <a id="source-go" class="primary" href="https://github.com/dev-soragoto/InmuOrNot" target="_blank" rel="noopener noreferrer"></a>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <footer class="site-footer">
     <div class="footer-content">
+      <button id="open-source" type="button" class="author-link source-link"></button>
       <a class="author-link" href="mailto:hi@yyan.org">
         <span id="contact-author">联系作者</span>
         <span class="author-mail">hi@yyan.org</span>

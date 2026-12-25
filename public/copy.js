@@ -28,6 +28,8 @@ export const copy = {
     expired: "这一局已失效，请重新开一局。",
     submitted: "这一局已经提交，请重新开一局。",
     unavailable: "暂时无法连接，请稍后重试。",
+    rateLimited: "太频繁了，风纪委员累了，过会再来吧。",
+    source: ["查看源码", "查看源码", "风纪委员很需要你的⭐", "去 GitHub"],
     contribution: {
       contact: "联系作者", title: "我要贡献题目",
       help: "填写至少一种语言的题面和出处。其他语言可留空，投稿会先进入审核。",
@@ -64,6 +66,8 @@ export const copy = {
     expired: "このテストは期限切れです。もう一度始めてください。",
     submitted: "このテストは提出済みです。もう一度始めてください。",
     unavailable: "接続できませんでした。しばらくしてからお試しください。",
+    rateLimited: "リクエストが多すぎます。風紀委員が疲れてしまいました。しばらくしてからまたお越しください。",
+    source: ["ソースを見る", "ソースを見る", "風紀委員はあなたの⭐をとても必要としています", "GitHub へ"],
     contribution: {
       contact: "作者に連絡", title: "問題を投稿する",
       help: "少なくとも一つの言語の問題文と出典を入力してください。他の言語は空欄でも構いません。投稿は確認後に掲載されます。",
@@ -100,6 +104,8 @@ export const copy = {
     expired: "이 퀴즈는 만료됐습니다. 다시 시작해 주세요.",
     submitted: "이미 제출한 퀴즈입니다. 다시 시작해 주세요.",
     unavailable: "연결할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+    rateLimited: "너무 자주 요청하셨어요. 풍기위원이 지쳤으니 잠시 후에 다시 와 주세요.",
+    source: ["소스 보기", "소스 보기", "풍기위원은 당신의 ⭐이 정말 필요해요", "GitHub로 가기"],
     contribution: {
       contact: "제작자에게 연락", title: "문제 제보하기",
       help: "한 가지 이상의 언어로 문제를 쓰고 출처를 적어 주세요. 다른 언어는 비워도 됩니다. 제보 내용은 검토 후에 반영됩니다.",
@@ -136,6 +142,8 @@ export const copy = {
     expired: "This quiz expired. Please start a new one.",
     submitted: "This round has already been submitted. Please start a new one.",
     unavailable: "Couldn't connect. Please try again.",
+    rateLimited: "Too many requests. The committee is tired, please come back in a bit.",
+    source: ["View source", "View source", "The discipline committee really needs your ⭐", "Go to GitHub"],
     contribution: {
       contact: "Contact the author", title: "Suggest a question",
       help: "Enter the question in at least one language and include its source. You can leave the other languages blank. Submissions go to a review queue.",

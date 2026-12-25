@@ -1003,6 +1003,25 @@ progress::-moz-progress-bar {
   border-color: var(--vermilion);
 }
 
+.source-modal {
+  width: min(420px, calc(100% - 24px));
+}
+
+.source-modal .modal-badge {
+  color: var(--ink);
+}
+
+.source-modal h2 {
+  font-size: 1.38rem;
+}
+
+.source-modal .uniform-lead {
+  margin: 8px 0 0;
+  font-family: var(--serif);
+  font-size: 1.02rem;
+  line-height: 1.7;
+}
+
 .modal-surface {
   display: flex;
   flex-direction: column;
@@ -1171,7 +1190,18 @@ progress::-moz-progress-bar {
   width: min(860px, calc(100% - 32px));
   margin: auto;
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.source-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  cursor: pointer;
 }
 
 .author-link {
@@ -1455,5 +1485,6 @@ progress::-moz-progress-bar {
   .footer-content {
     width: calc(100% - 20px);
     justify-content: center;
+    gap: 8px 20px;
   }
 }

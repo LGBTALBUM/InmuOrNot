@@ -6,6 +6,7 @@ const originalDefault = byId("original-default");
 const surveyForm = byId("survey-form");
 const surveyModal = byId("survey-modal");
 const uniformModal = byId("uniform-modal");
+const sourceModal = byId("source-modal");
 const contributionForm = byId("contribution-form");
 const views = ["intro", "quiz", "results"];
 const answerButtons = [byId("pick-yes"), byId("pick-no")];
@@ -54,6 +55,8 @@ function setLocale(next) {
     "uniform-title": strings.uniform[0], "uniform-body": strings.uniform[1],
     "uniform-retake": strings.retake,
     "contact-author": strings.contribution.contact, "contribution-title": strings.contribution.title,
+    "open-source": strings.source[0], "source-title": strings.source[1],
+    "source-body": strings.source[2], "source-go": strings.source[3],
     "contribution-help": strings.contribution.help, "contribution-origin": strings.contribution.origin,
     "contribution-zh": strings.contribution.fields[0], "contribution-ja": strings.contribution.fields[1],
     "contribution-ko": strings.contribution.fields[2], "contribution-en": strings.contribution.fields[3],
@@ -79,7 +82,7 @@ function closeResultOverlays() {
   for (const id of ["review-details", "contribution-details"]) {
     byId(id).open = false;
   }
-  for (const modal of [surveyModal, uniformModal]) {
+  for (const modal of [surveyModal, uniformModal, sourceModal]) {
     if (modal.open) modal.close();
   }
 }
@@ -112,6 +115,7 @@ async function post(path, body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  if (response.status === 429) throw new Error("rate_limited");
   const result = await response.json();
   if (!response.ok) throw new Error(result.error);
   return result;
@@ -121,6 +125,7 @@ function errorMessage(error) {
   const strings = copy[language];
   if (error.message === "expired_quiz") return strings.expired;
   if (error.message === "already_submitted") return strings.submitted;
+  if (error.message === "rate_limited") return strings.rateLimited;
   return strings.unavailable;
 }
 
@@ -505,7 +510,10 @@ byId("uniform-retake").addEventListener("click", () => { home(); void start(); }
 byId("skip-survey").addEventListener("click", () => closeDialog(surveyModal));
 byId("close-survey").addEventListener("click", () => closeDialog(surveyModal));
 byId("close-uniform").addEventListener("click", () => closeDialog(uniformModal));
-for (const modal of [surveyModal, uniformModal]) {
+byId("open-source").addEventListener("click", () => sourceModal.showModal());
+byId("close-source").addEventListener("click", () => closeDialog(sourceModal));
+byId("source-go").addEventListener("click", () => closeDialog(sourceModal));
+for (const modal of [surveyModal, uniformModal, sourceModal]) {
   modal.addEventListener("click", (event) => {
     if (event.target === modal) closeDialog(modal);
   });

@@ -208,6 +208,19 @@ const routes = new Map([
   ["/api/contributions", contribute],
 ]);
 
+// Per-IP limits (Workers Rate Limiting bindings). Missing binding or errors fail open.
+async function limited(request, env, route) {
+  const limiter = route === contribute ? env.CONTRIBUTE_LIMITER : env.API_LIMITER;
+  if (!limiter) return false;
+  try {
+    const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    const { success } = await limiter.limit({ key: ip });
+    return !success;
+  } catch {
+    return false;
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -216,6 +229,10 @@ export default {
     if (request.method !== "POST") return error("method_not_allowed", 405);
     const origin = request.headers.get("Origin");
     if (origin && origin !== url.origin) return error("invalid_origin", 403);
+
+    if (await limited(request, env, route)) {
+      return Response.json({ error: "rate_limited" }, { status: 429, headers: { ...headers, "Retry-After": "60" } });
+    }
 
     const body = await readBody(request);
     if (!body) return error("invalid_request", 400);

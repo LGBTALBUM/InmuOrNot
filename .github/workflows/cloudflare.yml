@@ -65,3 +65,20 @@ jobs:
 
           wrangler d1 migrations apply DB --remote
           wrangler deploy --secrets-file "$secrets_file"
+
+  cleanup:
+    needs: [test, deploy]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Delete old workflow runs
+        uses: Mattraks/delete-workflow-runs@v2
+        with:
+          token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          retain_days: 0
+          keep_minimum_runs: 3
