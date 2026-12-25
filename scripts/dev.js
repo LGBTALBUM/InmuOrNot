@@ -15,6 +15,7 @@ const assets = new Map([
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
   ["/copy.js", ["copy.js", "text/javascript; charset=utf-8"]],
+  ["/survey.js", ["survey.js", "text/javascript; charset=utf-8"]],
 ]);
 
 export function openLocalDb(filename = ":memory:") {

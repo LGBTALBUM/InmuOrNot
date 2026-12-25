@@ -135,18 +135,12 @@ h2:focus {
 }
 
 .brand-mark {
-  display: inline-block;
+  display: block;
   width: 28px;
   height: 28px;
   flex: 0 0 28px;
   border-radius: 50%;
   box-shadow: 0 0 0 1px rgba(45, 42, 36, 0.16);
-}
-
-.brand-svg {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 
 .brand-title {

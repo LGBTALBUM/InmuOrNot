@@ -1,4 +1,5 @@
 import { copy } from "./copy.js";
+import { surveyOptions } from "./survey.js";
 
 const byId = (id) => document.getElementById(id);
 const picker = byId("locale");
@@ -276,12 +277,12 @@ async function start() {
   }
 }
 
-function surveyField(name, title, keys, labels, required, columns) {
+function surveyField(name, title, labels, required, columns) {
   const group = element("fieldset", "choice-group");
   group.append(element("legend", "", title));
   const grid = element("div", "choice-grid");
   grid.dataset.cols = String(columns);
-  for (const [index, key] of keys.entries()) {
+  for (const [index, key] of surveyOptions[name].entries()) {
     const option = element("label", "choice-option");
     const input = element("input", "sr-only");
     input.type = "radio";
@@ -289,7 +290,7 @@ function surveyField(name, title, keys, labels, required, columns) {
     input.value = key;
     input.required = required && index === 0;
     input.checked = key === "skip";
-    option.append(input, element("span", "", labels[index]));
+    option.append(input, element("span", "", labels[key]));
     grid.append(option);
   }
   group.append(grid);
@@ -314,10 +315,9 @@ function gradeIcon(correct) {
 function renderResults(result) {
   clearInterval(timerInterval);
   const strings = copy[language];
-  byId("score").textContent = strings.score(result.score, result.maxScore ?? 100);
+  byId("score").textContent = strings.score(result.score, result.maxScore);
   const verdict = byId("verdict");
   const verdictWindow = byId("verdict-window");
-  verdict.classList.toggle("guidance", result.verdict !== "released");
   verdictWindow.dataset.verdict = result.verdict;
   verdict.replaceChildren(element("h2", "", strings[result.verdict][0]), element("p", "", strings[result.verdict][1]));
 
@@ -351,9 +351,9 @@ function renderResults(result) {
     byId("uniform-retake").focus();
   } else if (result.offerSurvey) {
     byId("survey-fields").replaceChildren(
-      surveyField("familiarity", strings.familiarity, ["new", "some", "regular", "expert"], strings.familiarityOptions, true, 2),
-      surveyField("approach", strings.approach, ["honest", "pretend", "random"], strings.approachOptions, true, 1),
-      surveyField("nativeLanguage", strings.native, ["zh", "ja", "ko", "en", "other", "skip"], strings.languageOptions, false, 3),
+      surveyField("familiarity", strings.familiarity, strings.familiarityOptions, true, 2),
+      surveyField("approach", strings.approach, strings.approachOptions, true, 1),
+      surveyField("nativeLanguage", strings.native, strings.languageOptions, false, 3),
     );
     surveyModal.showModal();
   }

@@ -1,11 +1,9 @@
+import { surveyOptions } from "../public/survey.js";
 import { locales, quizBank, quizSetup } from "./question-bank.js";
 import { MAX_SCORE, QUESTION_COUNT, buildQuiz, questionPrompt, reviewQuestion } from "./questions.js";
 import { openQuiz, sealQuiz } from "./tickets.js";
 
 const quizLifetime = 30 * 60 * 1000;
-const familiarityOptions = ["new", "some", "regular", "expert"];
-const approachOptions = ["honest", "pretend", "random"];
-const languageOptions = ["zh", "ja", "ko", "en", "other", "skip"];
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
 function error(code, status) {
@@ -79,10 +77,9 @@ function isEmptySheet(session, mask) {
 }
 
 function grade(session, mask, questions) {
-  const points = session.points ?? Array(session.ids.length).fill(MAX_SCORE / session.ids.length);
   const results = questions.map((question, index) => {
     const answer = savedAnswer(mask, index);
-    return { ...reviewQuestion(question, session.locale, answer, points[index]), timedOut: answer === null };
+    return { ...reviewQuestion(question, session.locale, answer, session.points[index]), timedOut: answer === null };
   });
   const incomplete = results.some((result) => result.timedOut);
   const empty = results.every((result) => result.timedOut);
@@ -144,8 +141,7 @@ function surveyCounters(body, questions, mask) {
 
 async function feedback(body, session, env, questions) {
   if (!session.survey) return error("survey_unavailable", 403);
-  if (!familiarityOptions.includes(body.familiarity) || !approachOptions.includes(body.approach)
-    || !languageOptions.includes(body.nativeLanguage)) {
+  if (Object.entries(surveyOptions).some(([name, options]) => !options.includes(body[name]))) {
     return error("invalid_feedback", 400);
   }
   const attempt = await env.DB.prepare("SELECT answer_mask, survey_receipt FROM attempts WHERE id = ?")
