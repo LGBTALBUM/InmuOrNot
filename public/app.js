@@ -319,7 +319,9 @@ function renderResults(result) {
   const verdict = byId("verdict");
   const verdictWindow = byId("verdict-window");
   verdictWindow.dataset.verdict = result.verdict;
-  verdict.replaceChildren(element("h2", "", strings[result.verdict][0]), element("p", "", strings[result.verdict][1]));
+  const [title, message] = strings[result.verdict];
+  const allWrong = result.verdict === "executed" && result.score === 0;
+  verdict.replaceChildren(element("h2", "", title), element("p", "", allWrong ? strings.executedAllWrong : message));
 
   byId("review").replaceChildren(...result.results.map((item) => {
     const row = element("li");
