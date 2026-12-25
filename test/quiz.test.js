@@ -274,23 +274,18 @@ test("balanced sheets round the locale's bank baselines to 100 and cover all tie
 
 test("when every sampled sheet is too easy, same-answer swaps recover a mixed sheet", (t) => {
   t.mock.method(Math, "random", () => 0);
-  const easy = new Set();
-  for (const answer of [true, false]) {
-    const pool = bank.questions.filter((item) => item.inmu === answer);
-    for (const item of [pool[0], ...pool.slice(-4)]) easy.add(item.id);
+  const pools = { yes: [], no: [] };
+  for (const [answer, pool] of Object.entries(pools)) {
+    for (let index = 0; index < 10; index++) {
+      // Drawing index zero repeatedly selects the first item and then the last four.
+      const baseline = index === 0 || index >= 6 ? 8 : 12;
+      pool.push({ id: `${answer}-${index}`, weight: 1, baseline, floor: baseline, ceil: baseline });
+    }
   }
-  const counters = {};
-  for (const { id } of bank.questions) {
-    counters[id + ":total"] = 200;
-    counters[id + ":correct"] = easy.has(id) ? 200 : 0;
-  }
-  const { ids, points } = buildQuiz(calibrateQuestions(bank.questions, "ja", counters));
+  const { ids, points } = buildQuiz({ ...pools, bankSpread: 2 });
   assert.equal(new Set(ids).size, 10);
-  assert.equal(ids.filter((id) => questionById.get(id).inmu).length, 5);
-  assert.equal(points.reduce((sum, value) => sum + value, 0), MAX_SCORE);
-  const easyCount = ids.filter((id) => easy.has(id)).length;
-  assert.ok(easyCount > 0 && easyCount < 5);
-  assert.ok(ids.every((id, index) => easy.has(id) ? points[index] < 10 : points[index] > 10));
+  assert.equal(ids.filter((id) => id.startsWith("yes-")).length, 5);
+  assert.deepEqual(points.toSorted((left, right) => left - right), [8, 8, 8, 8, 8, 12, 12, 12, 12, 12]);
 });
 
 test("a bank without an exact rounding solution spreads the minimum point correction", () => {
