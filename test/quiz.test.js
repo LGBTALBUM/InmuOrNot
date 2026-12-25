@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { after, before, test } from "node:test";
+import { copy } from "../public/copy.js";
+import { surveyOptions } from "../public/survey.js";
 import { createDevServer, openLocalDb } from "../scripts/dev.js";
 import { MAX_SCORE, buildQuiz, calibrateQuestions, questionPrompt } from "../src/questions.js";
 import { sealQuiz } from "../src/tickets.js";
@@ -14,7 +16,7 @@ let base;
 const seed = openLocalDb();
 const latest = seed.prepare("SELECT revision, questions FROM question_bank_versions ORDER BY revision DESC LIMIT 1").first();
 seed.close();
-const bank = { locales: ["zh-Hans", "ja", "ko", "en"], questions: JSON.parse(latest.questions) };
+const bank = { locales: ["zh-Hans", "zh-TW", "ja", "ko", "en", "ca-ES"], questions: JSON.parse(latest.questions) };
 const questionById = new Map(bank.questions.map((question) => [question.id, question]));
 
 before(async () => {
@@ -40,6 +42,19 @@ async function post(route, payload) {
   return { status: response.status, data: await response.json() };
 }
 
+test("all quiz languages provide the survey, contribution and verdict labels", () => {
+  assert.deepEqual(Object.keys(copy).sort(), [...bank.locales].sort());
+  for (const locale of bank.locales) {
+    const strings = copy[locale];
+    assert.deepEqual(Object.keys(strings).sort(), Object.keys(copy.en).sort());
+    for (const [field, key] of [["familiarity", "familiarityOptions"], ["approach", "approachOptions"], ["nativeLanguage", "languageOptions"]]) {
+      assert.ok(surveyOptions[field].every((option) => strings[key][option]?.trim()), `${locale} ${field}`);
+    }
+    assert.equal(strings.contribution.fields.length, bank.locales.length, locale);
+    assert.ok(strings.contribution.fields.every((label) => label.trim()), `${locale} contribution fields`);
+  }
+});
+
 test("opening a round returns localized prompts and a ticket without writing an attempt", async () => {
   const countAttempts = () => db.prepare("SELECT count(*) AS total FROM attempts").first("total");
   const before = countAttempts();
@@ -47,7 +62,7 @@ test("opening a round returns localized prompts and a ticket without writing an 
   for (const path of ["/data/questions.json", "/src/questions.js", "/wrangler.jsonc", "/.dev.vars"]) {
     assert.equal((await fetch(base + path)).status, 404);
   }
-  for (const locale of ["zh-Hans", "ja", "ko", "en"]) {
+  for (const locale of bank.locales) {
     const { status, data } = await post("quiz", { locale });
     assert.equal(status, 200);
     assert.deepEqual(Object.keys(data).sort(), ["questions", "ticket"]);
@@ -112,11 +127,17 @@ test("publishing new questions refreshes new quizzes and preserves open quizzes"
   localDb.prepare("UPDATE questions SET enabled = 0").run();
   assert.throws(publish, /NOT NULL/);
   localDb.prepare("UPDATE questions SET enabled = 1, zh = '新版 ' || zh, inmu = 1 - inmu").run();
-  localDb.prepare("INSERT INTO questions (id, inmu, zh, source_locale, origin) VALUES (?, ?, ?, ?, ?)")
-    .bind("new-example", 1, "新版 新题", "zh-Hans", "测试出处").run();
+  const addQuestion = localDb.prepare("INSERT INTO questions (id, inmu, ja, source_locale, origin) VALUES (?, ?, ?, ?, ?)");
+  assert.throws(() => addQuestion.bind("new-example", 1, null, "ca-ES", "测试出处").run(), /NOT NULL/);
+  addQuestion.bind("new-example", 1, "新しい問題", "ca-ES", "测试出处").run();
   assert.equal(publish(), latest.revision + 1);
   const contents = localDb.prepare("SELECT questions FROM question_bank_versions WHERE revision = ?").bind(latest.revision + 1).first("questions");
-  assert.equal(JSON.parse(contents).length, bank.questions.length + 1);
+  const updatedBank = JSON.parse(contents);
+  assert.equal(updatedBank.length, bank.questions.length + 1);
+  for (const locale of bank.locales) {
+    const { yes } = calibrateQuestions(updatedBank, locale, {});
+    assert.equal(yes.some(({ id }) => id === "new-example"), locale === "ja", locale);
+  }
 
   const cached = await request("quiz", { locale: "zh-Hans" });
   assert.ok(cached.questions.every(({ text }) => !text.startsWith("新版 ")));
@@ -401,17 +422,38 @@ test("survey is optional, counted once, and only sincere answers train item weig
   }
   const mixed = Array.from({ length: 10 }, (_item, index) => index % 2 === 0);
   mixed[0] = null;
-  for (const approach of ["honest", "honest", "pretend"]) {
+  const feedbackCases = [["honest", "ko"], ["honest", "zh-TW"], ["pretend", "ca"]];
+  for (const [approach, nativeLanguage] of feedbackCases) {
     const { data: { ticket } } = await post("quiz", { locale: "ko" });
     assert.equal((await post("feedback", { ticket, ...survey })).status, 409);
     const graded = await post("submit", { ticket, answers: mixed });
     assert.equal(graded.data.offerSurvey, true);
-    const responses = await Promise.all(Array.from({ length: 2 }, () => post("feedback", { ticket, ...survey, approach })));
+    const responses = await Promise.all(Array.from({ length: 2 }, () => post("feedback", { ticket, ...survey, approach, nativeLanguage })));
     assert.ok(responses.every((response) => response.status === 200 && response.data.received));
   }
   const counters = totals();
   assert.equal(counters["approach:honest"], 2);
   assert.equal(counters["approach:pretend"], 1);
-  assert.equal(counters["language:ko"], 3);
+  for (const [, nativeLanguage] of feedbackCases) assert.equal(counters["language:" + nativeLanguage], 1);
   assert.equal(Object.entries(counters).filter(([key]) => key.endsWith(":total")).reduce((sum, [, count]) => sum + count, 0), 18);
+});
+
+test("contributions accept six languages and keep legacy submissions deduplicated", async () => {
+  const legacy = { "zh-Hans": "投稿题面", origin: "投稿出处" };
+  const legacyId = createHash("sha256").update(JSON.stringify([[legacy["zh-Hans"], "", "", ""], legacy.origin])).digest("hex");
+  db.prepare("INSERT INTO question_contributions (id, zh, ja, ko, en, origin) VALUES (?, ?, '', '', '', ?)")
+    .bind(legacyId, legacy["zh-Hans"], legacy.origin).run();
+
+  const accepted = { status: 200, data: { received: true } };
+  assert.deepEqual(await post("contributions", { ...legacy, "zh-TW": "", "ca-ES": "" }), accepted);
+  const legacyCount = db.prepare("SELECT count(*) AS total FROM question_contributions WHERE origin = ?");
+  assert.equal(legacyCount.bind(legacy.origin).first("total"), 1);
+
+  const long = Object.fromEntries(bank.locales.map((locale, index) => [locale, String.fromCodePoint(0x4e00 + index).repeat(180)]));
+  long.origin = "出".repeat(400);
+  assert.ok(Buffer.byteLength(JSON.stringify(long)) > 4096);
+  assert.deepEqual(await post("contributions", long), accepted);
+  const saved = db.prepare("SELECT zh_tw, ca_es FROM question_contributions WHERE origin = ?").bind(long.origin).first();
+  assert.equal(saved.zh_tw, long["zh-TW"]);
+  assert.equal(saved.ca_es, long["ca-ES"]);
 });

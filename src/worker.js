@@ -10,12 +10,12 @@ function error(code, status) {
   return Response.json({ error: code }, { status, headers });
 }
 
-async function readBody(request) {
+async function readBody(request, maxBytes) {
   if (request.headers.get("Content-Type")?.split(";")[0].trim() !== "application/json" || !request.body) {
     return null;
   }
   const reader = request.body.getReader();
-  const buffer = new Uint8Array(4096);
+  const buffer = new Uint8Array(maxBytes);
   let length = 0;
   try {
     while (true) {
@@ -199,7 +199,8 @@ async function contribute(body, env) {
   }
 
   // Retries of the same submission should leave one entry in the review queue.
-  const payload = new TextEncoder().encode(JSON.stringify([texts, origin]));
+  const identityTexts = texts.slice(4).some(Boolean) ? texts : texts.slice(0, 4);
+  const payload = new TextEncoder().encode(JSON.stringify([identityTexts, origin]));
   const digest = await crypto.subtle.digest("SHA-256", payload);
   const id = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   await env.DB.prepare(`
@@ -243,7 +244,7 @@ export default {
       return Response.json({ error: "rate_limited" }, { status: 429, headers: { ...headers, "Retry-After": "60" } });
     }
 
-    const body = await readBody(request);
+    const body = await readBody(request, route === contribute ? 10_240 : 4096);
     if (!body) return error("invalid_request", 400);
     try {
       if (route === start || route === contribute) return await route(body, env);

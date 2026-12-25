@@ -12,7 +12,7 @@
 
 ## 发题
 
-题库的数据源是 D1 里的 `questions` 表
+题库的数据源是 D1 里的 `questions` 表。
 
 ```sh
 wrangler d1 execute inmu-or-not --remote --json --command "SELECT * FROM questions WHERE enabled = 1 ORDER BY id" > data/questions.json
