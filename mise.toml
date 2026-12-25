@@ -10,6 +10,10 @@ run = "node scripts/dev.js"
 description = "Run quiz integration checks"
 run = "node --test --test-isolation=none"
 
+[tasks.scores]
+description = "Print dynamic scores from the published D1 question bank"
+run = "node scripts/scores.js"
+
 [tasks."dev:worker"]
 description = "Start Wrangler with a local D1 database"
 run = [
