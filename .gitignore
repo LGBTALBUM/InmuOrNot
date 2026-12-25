@@ -4,3 +4,4 @@
 .dev.vars.*
 !.dev.vars.example
 node_modules/
+data/questions.json

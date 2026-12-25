@@ -3,13 +3,17 @@ import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { after, before, test } from "node:test";
 import { createDevServer, openLocalDb } from "../scripts/dev.js";
-import bank from "../data/questions.json" with { type: "json" };
 import { MAX_SCORE, buildQuiz, calibrateQuestions, questionPrompt } from "../src/questions.js";
 import worker from "../src/worker.js";
 
 let db;
 let server;
 let base;
+// The published bank in the migrated database is the source of truth.
+const seed = openLocalDb();
+const latest = seed.prepare("SELECT revision, questions FROM question_bank_versions ORDER BY revision DESC LIMIT 1").first();
+seed.close();
+const bank = { locales: ["zh-Hans", "ja", "ko", "en"], questions: JSON.parse(latest.questions) };
 const questionById = new Map(bank.questions.map((question) => [question.id, question]));
 
 before(async () => {
@@ -109,8 +113,8 @@ test("publishing new questions refreshes new quizzes and preserves open quizzes"
   localDb.prepare("UPDATE questions SET enabled = 1, zh = '新版 ' || zh, inmu = 1 - inmu").run();
   localDb.prepare("INSERT INTO questions (id, inmu, zh, source_locale, origin) VALUES (?, ?, ?, ?, ?)")
     .bind("new-example", 1, "新版 新题", "zh-Hans", "测试出处").run();
-  assert.equal(publish(), 2);
-  const contents = localDb.prepare("SELECT questions FROM question_bank_versions WHERE revision = 2").first("questions");
+  assert.equal(publish(), latest.revision + 1);
+  const contents = localDb.prepare("SELECT questions FROM question_bank_versions WHERE revision = ?").bind(latest.revision + 1).first("questions");
   assert.equal(JSON.parse(contents).length, bank.questions.length + 1);
 
   const cached = await request("quiz", { locale: "zh-Hans" });

@@ -1,11 +1,9 @@
-import legacyBank from "../data/questions.json" with { type: "json" };
 import { calibrateQuestions } from "./questions.js";
 
-export const locales = legacyBank.locales;
+export const locales = ["zh-Hans", "ja", "ko", "en"];
 const bankCacheMs = 2 * 60 * 1000;
 const calibrationCacheMs = 5 * 60 * 1000;
 const caches = new WeakMap();
-let legacyHash;
 
 function cacheFor(db) {
   let cache = caches.get(db);
@@ -63,11 +61,7 @@ export async function quizSetup(db, locale) {
 }
 
 export async function quizBank(db, session) {
-  if (session.bankRevision === undefined) {
-    legacyHash ??= crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(legacyBank)))
-      .then((hash) => Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join(""));
-    return session.version === await legacyHash ? snapshot(null, legacyBank.questions) : null;
-  }
+  if (session.bankRevision === undefined) return null;
 
   const cache = cacheFor(db);
   const revision = session.bankRevision;
