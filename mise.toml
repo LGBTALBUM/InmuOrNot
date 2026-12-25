@@ -1,0 +1,19 @@
+[tools]
+node = "26"
+"npm:wrangler" = { version = "4", allow_builds = ["workerd"] }
+
+[tasks.dev]
+description = "Start the local quiz with SQLite"
+run = "node scripts/dev.js"
+
+[tasks.test]
+description = "Run quiz integration checks"
+run = "node --test --test-isolation=none"
+
+[tasks."dev:worker"]
+description = "Start Wrangler with a local D1 database"
+run = [
+  "node scripts/local-secret.js",
+  "wrangler d1 migrations apply DB --local",
+  "wrangler dev --ip 127.0.0.1 --port 8787",
+]

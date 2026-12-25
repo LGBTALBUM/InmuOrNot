@@ -1,0 +1,311 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { after, before, test } from "node:test";
+import { createDevServer, openLocalDb } from "../scripts/dev.js";
+import bank from "../data/questions.json" with { type: "json" };
+import { MAX_SCORE, buildQuiz, questionById, questionPrompt } from "../src/questions.js";
+
+let db;
+let server;
+let base;
+
+before(async () => {
+  db = openLocalDb();
+  server = createDevServer(db);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  base = "http://127.0.0.1:" + server.address().port;
+});
+
+after(async () => {
+  if (server?.listening) await new Promise((resolve) => server.close(resolve));
+  db?.close();
+});
+
+async function post(route, payload) {
+  const response = await fetch(base + "/api/" + route, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  return { status: response.status, data: await response.json() };
+}
+
+test("opening a round returns localized prompts and a ticket without writing an attempt", async () => {
+  const countAttempts = () => db.prepare("SELECT count(*) AS total FROM attempts").first("total");
+  const before = countAttempts();
+  assert.equal((await fetch(base)).status, 200);
+  for (const path of ["/data/questions.json", "/src/questions.js", "/wrangler.jsonc", "/.dev.vars"]) {
+    assert.equal((await fetch(base + path)).status, 404);
+  }
+  for (const locale of ["zh-Hans", "ja", "ko", "en"]) {
+    const { status, data } = await post("quiz", { locale });
+    assert.equal(status, 200);
+    assert.deepEqual(Object.keys(data).sort(), ["questions", "ticket"]);
+    assert.equal(data.questions.length, 10);
+    assert.equal(new Set(data.questions.map((question) => question.text)).size, 10);
+    const allowed = locale === "ja" ? ["text"] : ["text", "original", "japanese", "kana", "romaji"];
+    assert.ok(data.questions.every((question) => question.text && Object.keys(question).every((key) => allowed.includes(key))));
+    const labels = data.questions.map(({ text }) => bank.questions.find((question) => question.text[locale] === text).inmu);
+    assert.equal(labels.filter(Boolean).length, 5);
+    assert.equal(labels.filter((label) => !label).length, 5);
+  }
+  const local = bank.questions.find((question) => question.id === "pingwei-why-yelling");
+  assert.deepEqual(questionPrompt(local.id, "zh-Hans"), {
+    text: local.text["zh-Hans"], japanese: local.text.ja, kana: local.kana, romaji: local.romaji,
+  });
+  assert.deepEqual(questionPrompt(local.id, "ja"), { text: local.text.ja });
+  for (const question of bank.questions) {
+    if (question.romaji !== null) {
+      assert.match(question.romaji, /^[\x20-\x7E]+$/, `Expected pure ASCII romaji for ${question.id}`);
+    }
+  }
+  assert.equal(countAttempts(), before);
+});
+
+test("one answer sheet is graded and exact retries return the same result", async () => {
+  const { data: { ticket } } = await post("quiz", { locale: "en" });
+  const yes = Array(10).fill(true);
+  const no = Array(10).fill(false);
+  assert.equal((await post("submit", { ticket, answers: [true] })).status, 400);
+  const wrongTicket = (ticket[0] === "A" ? "B" : "A") + ticket.slice(1);
+  assert.equal((await post("submit", { ticket: wrongTicket, answers: yes })).status, 400);
+
+  const submissions = await Promise.all([
+    post("submit", { ticket, answers: yes, score: 999 }),
+    post("submit", { ticket, answers: no, score: 999 }),
+  ]);
+  assert.deepEqual(submissions.map((item) => item.status).sort(), [200, 409]);
+  const winner = submissions.findIndex((item) => item.status === 200);
+  const retry = await post("submit", { ticket, answers: winner === 0 ? yes : no });
+  assert.deepEqual(retry, submissions[winner]);
+  const graded = retry.data;
+  assert.equal(graded.maxScore, MAX_SCORE);
+  assert.equal(graded.results.length, 10);
+  assert.equal(new Set(graded.results.map((item) => item.text)).size, 10);
+  assert.ok(graded.results.every((item) => typeof item.inmu === "boolean" && Number.isInteger(item.points) && item.explanation));
+  assert.equal(graded.results.reduce((sum, item) => sum + item.points, 0), MAX_SCORE);
+  assert.equal(graded.score, graded.results.reduce((sum, item) => sum + (item.inmu === item.answer ? item.points : 0), 0));
+  assert.equal(graded.offerSurvey, false);
+  assert.equal(graded.verdict, "uniform");
+});
+
+test("incomplete sheets are caught as overdue and weighted 100-point scores trigger the story verdict", async () => {
+  const { data: { ticket, questions } } = await post("quiz", { locale: "ja" });
+  const inverse = (question) => !bank.questions.find((item) => item.text.ja === question.text).inmu;
+  const partialAnswers = questions.map((question, index) => (index < 6 ? !inverse(question) : null));
+  const { data: partial } = await post("submit", { ticket, answers: partialAnswers });
+  assert.equal(partial.results[6].answer, null);
+  assert.equal(partial.results[6].timedOut, true);
+  assert.equal(partial.score, 60);
+  assert.equal(partial.verdict, "overdue");
+
+  const { data: mostlyWrong } = await post("quiz", { locale: "ja" });
+  const { data: oneCorrect } = await post("submit", {
+    ticket: mostlyWrong.ticket,
+    answers: mostlyWrong.questions.map((question, index) => (index === 0 ? !inverse(question) : inverse(question))),
+  });
+  assert.equal(oneCorrect.score, 10);
+  assert.equal(oneCorrect.verdict, "reverse");
+
+  const { data: second } = await post("quiz", { locale: "ja" });
+  const { data: correct } = await post("submit", {
+    ticket: second.ticket,
+    answers: second.questions.map((question) => !inverse(question)),
+  });
+  assert.equal(correct.score, 100);
+  assert.equal(correct.verdict, "executed");
+
+  const { data: nearPerfect } = await post("quiz", { locale: "ja" });
+  const { data: eightCorrect } = await post("submit", {
+    ticket: nearPerfect.ticket,
+    answers: nearPerfect.questions.map((question, index) => (index < 8 ? !inverse(question) : inverse(question))),
+  });
+  assert.equal(eightCorrect.score, 80);
+  assert.equal(eightCorrect.verdict, "guidance");
+
+  const { data: third } = await post("quiz", { locale: "ja" });
+  const { data: incorrect } = await post("submit", { ticket: third.ticket, answers: third.questions.map(inverse) });
+  assert.equal(incorrect.score, 0);
+  assert.equal(incorrect.verdict, "executed");
+
+  const { data: fourth } = await post("quiz", { locale: "ja" });
+  const { data: timed } = await post("submit", { ticket: fourth.ticket, answers: Array(10).fill(null) });
+  assert.ok(timed.results.every((result) => result.answer === null && result.timedOut));
+  assert.equal(timed.score, 0);
+  assert.equal(timed.verdict, "overdue");
+  assert.equal(timed.offerSurvey, false);
+
+  for (const reverse of [false, true]) {
+    const { data } = await post("quiz", { locale: "ja" });
+    const answers = data.questions.map((question, index) => {
+      const preferred = reverse ? inverse(question) : !inverse(question);
+      return index < 7 ? preferred : !preferred;
+    });
+    const { data: suspected } = await post("submit", { ticket: data.ticket, answers });
+    assert.equal(suspected.verdict, "suspected");
+  }
+});
+
+function trainingFixture(locale, reverse = false) {
+  const tiers = [
+    { correct: 64, novice: 14, expert: 14, weight: 137 / 225 },
+    { correct: 32, novice: 7, expert: 7, weight: 1 },
+    { correct: 10, novice: 0, expert: 10, weight: 179 / 90 },
+  ];
+  const counters = {};
+  const pools = { true: [], false: [] };
+  for (const [index, item] of bank.questions.entries()) {
+    if (typeof item.text[locale] !== "string") continue;
+    const tier = tiers[reverse ? 2 - index % 3 : index % 3];
+    counters[item.id + ":total"] = 64;
+    counters[item.id + ":correct"] = tier.correct;
+    counters[item.id + ":novice"] = 14;
+    counters[item.id + ":noviceCorrect"] = tier.novice;
+    counters[item.id + ":expert"] = 14;
+    counters[item.id + ":expertCorrect"] = tier.expert;
+    pools[item.inmu].push({ id: item.id, weight: tier.weight });
+  }
+  const baselines = new Map();
+  for (const pool of Object.values(pools)) {
+    const mean = pool.reduce((sum, item) => sum + item.weight, 0) / pool.length;
+    for (const item of pool) baselines.set(item.id, 5 + 5 * item.weight / mean);
+  }
+  return { counters, baselines };
+}
+
+test("balanced sheets round the locale's bank baselines to 100 and cover all tiers", (t) => {
+  let seed = 90210;
+  const random = Math.random;
+  t.after(() => { Math.random = random; });
+  Math.random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+  for (const locale of bank.locales) {
+    assert.deepEqual(buildQuiz(locale, {}).points, Array(10).fill(10));
+    const { counters, baselines } = trainingFixture(locale);
+    const seen = new Set();
+    for (let round = 0; round < 200; round++) {
+      const { ids, points } = buildQuiz(locale, counters);
+      assert.equal(new Set(ids).size, 10);
+      assert.equal(ids.filter((id) => questionById.get(id).inmu).length, 5);
+      assert.equal(points.reduce((sum, value) => sum + value, 0), MAX_SCORE);
+      assert.ok(Math.min(...points) < 10 && Math.max(...points) > 10);
+      for (const [index, id] of ids.entries()) {
+        const baseline = baselines.get(id);
+        assert.ok([Math.floor(baseline), Math.ceil(baseline)].includes(points[index]));
+        seen.add(id);
+      }
+    }
+    assert.equal(seen.size, baselines.size);
+  }
+});
+
+test("when every sampled sheet is too easy, same-answer swaps recover a mixed sheet", (t) => {
+  t.mock.method(Math, "random", () => 0);
+  const easy = new Set();
+  for (const answer of [true, false]) {
+    const pool = bank.questions.filter((item) => item.inmu === answer);
+    for (const item of [pool[0], ...pool.slice(-4)]) easy.add(item.id);
+  }
+  const counters = {};
+  for (const { id } of bank.questions) {
+    counters[id + ":total"] = 200;
+    counters[id + ":correct"] = easy.has(id) ? 200 : 0;
+  }
+  const { ids, points } = buildQuiz("ja", counters);
+  assert.equal(new Set(ids).size, 10);
+  assert.equal(ids.filter((id) => questionById.get(id).inmu).length, 5);
+  assert.equal(points.reduce((sum, value) => sum + value, 0), MAX_SCORE);
+  const easyCount = ids.filter((id) => easy.has(id)).length;
+  assert.ok(easyCount > 0 && easyCount < 5);
+  assert.ok(ids.every((id, index) => easy.has(id) ? points[index] < 10 : points[index] > 10));
+});
+
+test("a bank without an exact rounding solution spreads the minimum point correction", () => {
+  const counters = {};
+  const baselines = new Map();
+  const noPool = bank.questions.filter((item) => !item.inmu);
+  for (const [index, { id }] of noPool.entries()) {
+    const easy = index < noPool.length / 2;
+    counters[id + ":total"] = 64;
+    counters[id + ":correct"] = easy ? 50 : 14;
+    counters[id + ":novice"] = 14;
+    counters[id + ":noviceCorrect"] = easy ? 12 : 0;
+    counters[id + ":expert"] = 14;
+    counters[id + ":expertCorrect"] = easy ? 14 : 13;
+    baselines.set(id, easy ? 8 : 12);
+  }
+  const { ids, points } = buildQuiz("ja", counters);
+  assert.equal(points.reduce((sum, value) => sum + value, 0), MAX_SCORE);
+  // Five 8-or-12 point items alongside five 10-point items total 98 or 102 at best.
+  const corrections = ids.map((id, index) => Math.abs(points[index] - (baselines.get(id) ?? 10)));
+  assert.ok(corrections.every((value) => value <= 1));
+  assert.equal(corrections.reduce((sum, value) => sum + value, 0), 2);
+});
+
+test("opening a quiz locks the points from its own language's calibration", async (t) => {
+  const save = (locale, data) => db.prepare("INSERT OR REPLACE INTO learning (locale, counters) VALUES (?, ?)")
+    .bind(locale, JSON.stringify(data)).run();
+  t.after(() => db.prepare("DELETE FROM learning WHERE locale IN ('ja', 'en')").run());
+  const profiles = new Map([
+    ["ja", trainingFixture("ja")],
+    ["en", trainingFixture("en", true)],
+  ]);
+  for (const [locale, { counters }] of profiles) save(locale, counters);
+  const rounds = new Map();
+  for (const locale of profiles.keys()) {
+    const { status, data } = await post("quiz", { locale });
+    assert.equal(status, 200);
+    rounds.set(locale, data);
+    save(locale, {});
+  }
+  for (const [locale, { ticket, questions }] of rounds) {
+    const items = questions.map(({ text }) => bank.questions.find((item) => item.text[locale] === text));
+    const { status, data } = await post("submit", { ticket, answers: items.map((item) => item.inmu) });
+    assert.equal(status, 200);
+    assert.equal(data.score, MAX_SCORE);
+    const otherLocale = locale === "ja" ? "en" : "ja";
+    let differsFromOtherLocale = false;
+    for (const [index, { id }] of items.entries()) {
+      const baseline = profiles.get(locale).baselines.get(id);
+      const otherBaseline = profiles.get(otherLocale).baselines.get(id);
+      const points = data.results[index].points;
+      assert.ok([Math.floor(baseline), Math.ceil(baseline)].includes(points));
+      if (![Math.floor(otherBaseline), Math.ceil(otherBaseline)].includes(points)) differsFromOtherLocale = true;
+    }
+    assert.ok(differsFromOtherLocale);
+  }
+});
+
+test("survey is optional, counted once, and only sincere answers train item weights", async () => {
+  const survey = { familiarity: "expert", approach: "honest", nativeLanguage: "ko" };
+  const totals = () => {
+    const row = db.prepare("SELECT counters FROM learning WHERE locale = ?").bind("ko").first();
+    return JSON.parse(row.counters);
+  };
+  for (const choice of [true, false]) {
+    const { data: { ticket } } = await post("quiz", { locale: "ko" });
+    const graded = await post("submit", { ticket, answers: Array(10).fill(choice) });
+    assert.equal(graded.data.offerSurvey, false);
+    assert.equal(graded.data.verdict, "uniform");
+    assert.equal((await post("feedback", { ticket, ...survey })).status, 403);
+  }
+  const mixed = Array.from({ length: 10 }, (_item, index) => index % 2 === 0);
+  mixed[0] = null;
+  for (const approach of ["honest", "honest", "pretend"]) {
+    const { data: { ticket } } = await post("quiz", { locale: "ko" });
+    assert.equal((await post("feedback", { ticket, ...survey })).status, 409);
+    const graded = await post("submit", { ticket, answers: mixed });
+    assert.equal(graded.data.offerSurvey, true);
+    const responses = await Promise.all(Array.from({ length: 2 }, () => post("feedback", { ticket, ...survey, approach })));
+    assert.ok(responses.every((response) => response.status === 200 && response.data.received));
+  }
+  const counters = totals();
+  assert.equal(counters["approach:honest"], 2);
+  assert.equal(counters["approach:pretend"], 1);
+  assert.equal(counters["language:ko"], 3);
+  assert.equal(Object.entries(counters).filter(([key]) => key.endsWith(":total")).reduce((sum, [, count]) => sum + count, 0), 18);
+});

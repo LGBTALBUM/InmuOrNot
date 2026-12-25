@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS attempts (
+  id TEXT PRIMARY KEY,
+  expires_at INTEGER NOT NULL,
+  answer_mask INTEGER NOT NULL,
+  survey_receipt TEXT
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS learning (
+  locale TEXT PRIMARY KEY,
+  counters TEXT NOT NULL
+) WITHOUT ROWID;

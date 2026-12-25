@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="zh-Hans">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ddd7ca">
+  <title>Inmu or Not?</title>
+  <link rel="icon" type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='512' viewBox='0 0 512 512'%3E%3Cpath fill='%23969F9A' d='M256 0a256 256 0 0 0 0 512Z'/%3E%3Cpath fill='%23C8BEB5' d='M256 0a256 256 0 0 1 0 512Z'/%3E%3Cpath fill='%233F3341' d='M27.03 370.49 256 256l228.97 114.49a256 256 0 0 1-457.94 0Z'/%3E%3Ccircle fill='%23A1726A' cx='256' cy='256' r='104'/%3E%3C/svg%3E">
+  <link rel="alternate icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&family=Noto+Sans+KR:wght@400;600;700&family=Noto+Sans+SC:wght@400;600;700&family=Noto+Serif+JP:wght@400;700&family=Noto+Serif+KR:wght@400;700&family=Noto+Serif+SC:wght@400;700&display=swap">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+
+<body>
+  <header class="site-header">
+    <div class="header-content">
+      <a class="brand" href="/" aria-label="Inmu or Not?">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="brand-svg" viewBox="0 0 512 512">
+            <defs>
+              <clipPath id="brand-round">
+                <circle cx="256" cy="256" r="256" />
+              </clipPath>
+            </defs>
+            <g clip-path="url(#brand-round)">
+              <path fill="#969F9A" d="M0 0h256v512H0z" />
+              <path fill="#C8BEB5" d="M256 0h256v512H256z" />
+              <path fill="#3F3341" d="M0 384 256 256 512 384V512H0Z" />
+              <circle fill="#A1726A" cx="256" cy="256" r="104" />
+            </g>
+          </svg>
+        </span>
+        <span class="brand-title">INMU OR NOT?</span>
+      </a>
+      <div class="preferences">
+        <label class="original-setting" id="original-option" hidden>
+          <input id="original-default" type="checkbox">
+          <span id="original-label"></span>
+        </label>
+        <label class="locale-picker">
+          <span id="language-label" class="sr-only">语言</span>
+          <select id="locale" aria-labelledby="language-label">
+            <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+            <option value="ja" lang="ja">日本語</option>
+            <option value="ko" lang="ko">한국어</option>
+            <option value="en" lang="en">English</option>
+          </select>
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="paper-stack">
+      <section id="intro" class="sheet intro-sheet" aria-labelledby="intro-title">
+        <div class="omr-table">
+          <div class="notice-header">
+            <span id="department" class="cell-department">风纪委员会</span>
+            <span id="intro-meta" class="cell-meta">10 道题 · 限时 2 分钟</span>
+          </div>
+
+          <div class="intro-content">
+            <h1 id="intro-title" tabindex="-1">淫梦厨调查</h1>
+            <div class="vn-dialogue">
+              <p id="story" class="story">你被风纪委员抓去调查是不是淫梦厨了。请如实作答。</p>
+            </div>
+            <p id="intro-copy" class="lead"></p>
+            <div class="intro-actions">
+              <button id="start" type="button" class="primary">开始答题 <span aria-hidden="true">→</span></button>
+            </div>
+            <p id="intro-error" class="notice" role="alert" hidden></p>
+          </div>
+        </div>
+      </section>
+
+      <section id="quiz" class="sheet quiz-sheet sheet-inactive" aria-labelledby="quiz-title" aria-hidden="true" inert>
+        <div class="omr-table">
+          <div class="sheet-heading quiz-heading">
+            <div class="quiz-heading-main">
+              <p id="progress-label" class="progress-meta"></p>
+              <h1 id="quiz-title" tabindex="-1"></h1>
+            </div>
+            <div class="timer-block" id="timer-block">
+              <span id="timer-label" class="sr-only"></span>
+              <output id="timer" role="timer" aria-labelledby="timer-label">2:00</output>
+              <progress id="progress" max="120000" value="120000" aria-labelledby="timer-label"></progress>
+            </div>
+          </div>
+
+          <div class="question-row">
+            <div class="question-index" aria-hidden="true">
+              <span id="question-number">01</span>
+            </div>
+            <div class="question-card">
+              <div id="question-sizer" class="question-sizer" aria-hidden="true" inert></div>
+              <div class="question-live">
+                <h2 id="question-text" tabindex="-1"></h2>
+                <div id="question-source"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="marks" id="answer-choices">
+            <button id="pick-yes" type="button" class="mark-button mark-yes" aria-label="对">
+              <span class="mark-oval" aria-hidden="true">
+                <svg class="mark-svg" viewBox="0 0 32 32" fill="none">
+                  <circle cx="16" cy="16" r="8.6" stroke="currentColor" stroke-width="2.35" />
+                </svg>
+              </span>
+            </button>
+            <button id="pick-no" type="button" class="mark-button mark-no" aria-label="错">
+              <span class="mark-oval" aria-hidden="true">
+                <svg class="mark-svg" viewBox="0 0 32 32" fill="none">
+                  <path d="M9.2 9.2L22.8 22.8M22.8 9.2L9.2 22.8" stroke="currentColor" stroke-width="2.35"
+                    stroke-linecap="round" />
+                </svg>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div class="sheet-actions quiz-actions">
+          <div class="quiz-nav">
+            <button id="prev-question" type="button" class="secondary" disabled></button>
+            <button id="next-question" type="button" class="secondary" hidden></button>
+          </div>
+          <div class="quiz-end-actions">
+            <button id="retry-answer" type="button" class="primary" hidden></button>
+            <button id="exit" type="button" class="secondary"></button>
+          </div>
+        </div>
+        <p id="submission-status" class="lead status-line" role="status" hidden></p>
+        <p id="quiz-error" class="notice" role="alert" hidden></p>
+      </section>
+
+      <section id="results" class="sheet result-sheet sheet-inactive" aria-labelledby="results-title" aria-hidden="true"
+        inert>
+        <div class="omr-table">
+          <div class="sheet-heading results-heading">
+            <div class="results-heading-main">
+              <p id="results-department" class="progress-meta">风纪委员会</p>
+              <h1 id="results-title" tabindex="-1"></h1>
+            </div>
+            <div class="score-box">
+              <div class="score" id="score" aria-live="polite"></div>
+            </div>
+          </div>
+
+          <div class="results-main">
+            <div class="vn-dialogue verdict-dialogue" id="verdict-window">
+              <div class="verdict" id="verdict"></div>
+            </div>
+
+            <div class="results-actions">
+              <button id="retake" type="button" class="primary"></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="results-drawers">
+          <details id="review-details" class="paper-drawer">
+            <summary id="review-summary">题目解析</summary>
+            <div class="drawer-table">
+              <ol id="review" class="review"></ol>
+            </div>
+          </details>
+
+          <details id="contribution-details" class="paper-drawer contribution">
+            <summary id="contribution-title">我要贡献题目</summary>
+            <form id="contribution-form" class="drawer-content" action="/api/contributions" method="post"
+              aria-describedby="contribution-help">
+              <p id="contribution-help" class="lead"></p>
+              <fieldset id="contribution-fields" class="contribution-fields">
+                <label>
+                  <span id="contribution-zh"></span>
+                  <textarea name="zh-Hans" lang="zh-Hans" rows="2" maxlength="180"></textarea>
+                </label>
+                <label>
+                  <span id="contribution-ja"></span>
+                  <textarea name="ja" lang="ja" rows="2" maxlength="180"></textarea>
+                </label>
+                <label>
+                  <span id="contribution-ko"></span>
+                  <textarea name="ko" lang="ko" rows="2" maxlength="180"></textarea>
+                </label>
+                <label>
+                  <span id="contribution-en"></span>
+                  <textarea name="en" lang="en" rows="2" maxlength="180"></textarea>
+                </label>
+                <label class="contribution-origin">
+                  <span id="contribution-origin"></span>
+                  <textarea name="origin" rows="2" maxlength="400" required></textarea>
+                </label>
+              </fieldset>
+              <div class="sheet-actions">
+                <button id="submit-contribution" type="submit" class="primary"></button>
+              </div>
+              <p id="contribution-status" class="survey-status" role="status" hidden></p>
+              <p id="contribution-error" class="notice" role="alert" hidden></p>
+            </form>
+          </details>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="survey-modal" class="paper-modal" aria-labelledby="survey-title">
+    <div class="modal-surface">
+      <div class="modal-header">
+        <h2 id="survey-title"></h2>
+        <button id="close-survey" type="button" class="modal-close" aria-label="跳过">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5 5L15 15M15 5L5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="survey-copy" class="lead"></p>
+        <form id="survey-form">
+          <div id="survey-fields" class="survey-fields"></div>
+          <div class="sheet-actions modal-actions">
+            <button id="send-survey" class="primary" type="submit"></button>
+            <button id="skip-survey" class="secondary" type="button"></button>
+          </div>
+          <p id="survey-error" class="notice" role="alert" hidden></p>
+          <p id="survey-status" class="survey-status" role="status" hidden></p>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="uniform-modal" class="paper-modal uniform-modal" aria-labelledby="uniform-title">
+    <div class="modal-surface">
+      <div class="modal-header">
+        <span id="uniform-department" class="modal-badge">风纪委员会</span>
+        <button id="close-uniform" type="button" class="modal-close" aria-label="跳过">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5 5L15 15M15 5L5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <h2 id="uniform-title"></h2>
+        <p id="uniform-body" class="uniform-lead"></p>
+        <div class="sheet-actions modal-actions">
+          <button id="uniform-retake" type="button" class="primary"></button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <a class="author-link" href="mailto:hi@yyan.org">
+        <span id="contact-author">联系作者</span>
+        <span class="author-mail">hi@yyan.org</span>
+      </a>
+    </div>
+  </footer>
+</body>
+
+</html>
