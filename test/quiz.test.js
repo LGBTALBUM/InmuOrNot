@@ -438,6 +438,35 @@ test("survey is optional, counted once, and only sincere answers train item weig
   assert.equal(Object.entries(counters).filter(([key]) => key.endsWith(":total")).reduce((sum, [, count]) => sum + count, 0), 18);
 });
 
+test("a full survey merges counters without expanding the locale's JSON into rows", async (t) => {
+  const { data: { ticket, questions } } = await post("quiz", { locale: "en" });
+  const items = questions.map(({ text }) => bank.questions.find((item) => item.text.en === text));
+  const answers = items.map(({ inmu }, index) => index === 0 ? !inmu : inmu);
+  assert.equal((await post("submit", { ticket, answers })).status, 200);
+
+  const previous = {
+    "approach:honest": 11, "retired:total": 42,
+    [items[0].id + ":total"]: 7, [items[0].id + ":correct"]: 5,
+  };
+  db.prepare("INSERT INTO learning (locale, counters) VALUES ('en', ?)").bind(JSON.stringify(previous)).run();
+  t.after(() => db.prepare("DELETE FROM learning WHERE locale = 'en'").run());
+
+  const prepare = t.mock.method(db, "prepare");
+  const survey = { ticket, familiarity: "new", approach: "honest", nativeLanguage: "zh-TW" };
+  assert.equal((await post("feedback", survey)).status, 200);
+  for (const call of prepare.mock.calls) assert.doesNotMatch(call.arguments[0], /json_(each|tree)\b/i);
+
+  const expected = { ...previous, "approach:honest": 12, "familiarity:new": 1, "language:zh-TW": 1 };
+  for (const [index, { id }] of items.entries()) {
+    expected[id + ":total"] = index === 0 ? 8 : 1;
+    expected[id + ":correct"] = index === 0 ? 5 : 1;
+    expected[id + ":novice"] = 1;
+    expected[id + ":noviceCorrect"] = index === 0 ? 0 : 1;
+  }
+  const saved = db.prepare("SELECT counters FROM learning WHERE locale = 'en'").first("counters");
+  assert.deepEqual(JSON.parse(saved), expected);
+});
+
 test("contributions accept six languages and keep legacy submissions deduplicated", async () => {
   const legacy = { "zh-Hans": "投稿题面", origin: "投稿出处" };
   const legacyId = createHash("sha256").update(JSON.stringify([[legacy["zh-Hans"], "", "", ""], legacy.origin])).digest("hex");

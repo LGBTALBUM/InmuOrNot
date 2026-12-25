@@ -149,6 +149,21 @@ function surveyCounters(body, questions, mask) {
   return counts;
 }
 
+function mergeSurveyCounters(db, session, receipt, counts) {
+  // Reuse each bound path for the stored value and its delta. A full survey
+  // needs 4 + 3 + 4 * 10 = 47 bindings, independent of the bank size.
+  const paths = Object.keys(counts).map((key) => "$." + JSON.stringify(key));
+  const updates = paths.map((_, index) => {
+    const path = `?${index + 5}`;
+    return `${path}, COALESCE(json_extract(learning.counters, ${path}), 0) + json_extract(excluded.counters, ${path})`;
+  });
+  return db.prepare(`
+    INSERT INTO learning (locale, counters)
+    SELECT ?1, ?2 FROM attempts WHERE id = ?3 AND survey_receipt = ?4
+    ON CONFLICT (locale) DO UPDATE SET counters = json_set(learning.counters, ${updates.join(", ")})
+  `).bind(session.locale, JSON.stringify(counts), session.id, receipt, ...paths);
+}
+
 async function feedback(body, session, env, questions) {
   if (!session.survey) return error("survey_unavailable", 403);
   if (Object.entries(surveyOptions).some(([name, options]) => !options.includes(body[name]))) {
@@ -167,19 +182,7 @@ async function feedback(body, session, env, questions) {
   await env.DB.batch([
     env.DB.prepare("UPDATE attempts SET survey_receipt = ? WHERE id = ? AND survey_receipt IS NULL")
       .bind(receipt, session.id),
-    env.DB.prepare(`
-      INSERT INTO learning (locale, counters)
-      SELECT ?, ? FROM attempts WHERE id = ? AND survey_receipt = ?
-      ON CONFLICT (locale) DO UPDATE SET counters = (
-        SELECT json_group_object(key, total) FROM (
-          SELECT key, sum(value) AS total FROM (
-            SELECT key, value FROM json_each(learning.counters)
-            UNION ALL
-            SELECT key, value FROM json_each(excluded.counters)
-          ) GROUP BY key
-        )
-      )
-    `).bind(session.locale, JSON.stringify(counts), session.id, receipt),
+    mergeSurveyCounters(env.DB, session, receipt, counts),
   ]);
   return Response.json({ received: true }, { headers });
 }
