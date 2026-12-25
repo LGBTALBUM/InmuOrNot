@@ -319,7 +319,7 @@ function renderResults(result) {
   const verdict = byId("verdict");
   const verdictWindow = byId("verdict-window");
   verdictWindow.dataset.verdict = result.verdict;
-  const [title, message] = strings[result.verdict];
+  const [title, message] = strings[result.verdictDetail ?? result.verdict];
   const allWrong = result.verdict === "executed" && result.score === 0;
   verdict.replaceChildren(element("h2", "", title), element("p", "", allWrong ? strings.executedAllWrong : message));
 

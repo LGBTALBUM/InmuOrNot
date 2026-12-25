@@ -85,14 +85,24 @@ function grade(session, mask, questions) {
   const empty = results.every((result) => result.timedOut);
   const score = results.reduce((sum, result) => sum + (result.answer === result.inmu ? result.points : 0), 0);
   const uniform = !incomplete && isUniformSheet(session, mask);
+  const lowScore = score < MAX_SCORE / 2;
+  const verdictScore = Math.max(score, MAX_SCORE - score);
   let verdict = "released";
+  let verdictDetail;
   if (incomplete) verdict = "overdue";
   else if (uniform) verdict = "uniform";
   else if (score === MAX_SCORE || score === 0) verdict = "executed";
-  else if (score >= 80) verdict = "guidance";
-  else if (score <= 20) verdict = "reverse";
-  else if (score >= 70 || score <= 30) verdict = "suspected";
-  return { score, maxScore: MAX_SCORE, verdict, results, offerSurvey: session.survey && !uniform && !empty };
+  else if (verdictScore >= 75) {
+    verdict = lowScore ? "reverse" : "guidance";
+    if (verdictScore >= 90) verdictDetail = lowScore ? "intensiveReverse" : "intensiveGuidance";
+  } else if (verdictScore >= 65) {
+    verdict = "suspected";
+    if (lowScore) verdictDetail = "suspectedReverse";
+  }
+  return {
+    score, maxScore: MAX_SCORE, verdict, verdictDetail, results,
+    offerSurvey: session.survey && !uniform && !empty,
+  };
 }
 
 async function submit(body, session, env, questions) {

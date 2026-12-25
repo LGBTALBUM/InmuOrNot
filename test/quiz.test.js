@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { after, before, test } from "node:test";
 import { createDevServer, openLocalDb } from "../scripts/dev.js";
 import { MAX_SCORE, buildQuiz, calibrateQuestions, questionPrompt } from "../src/questions.js";
+import { sealQuiz } from "../src/tickets.js";
 import worker from "../src/worker.js";
 
 let db;
@@ -213,6 +214,45 @@ test("incomplete sheets are caught as overdue and weighted 100-point scores trig
     });
     const { data: suspected } = await post("submit", { ticket: data.ticket, answers });
     assert.equal(suspected.verdict, "suspected");
+  }
+});
+
+test("weighted scores cross the same story thresholds in both directions", async () => {
+  const env = { DB: db, QUIZ_SECRET: randomBytes(32).toString("base64url") };
+  const questions = [true, false].flatMap((answer) => (
+    bank.questions.filter((question) => question.inmu === answer && question.text.ja).slice(0, 5)
+  ));
+  const points = [5, 15, 10, 10, 10, 11, 9, 10, 10, 10];
+  const cases = [
+    [[1, 2, 5], 64, ["released"], ["released"]],
+    [[1, 2, 3], 65, ["suspected"], ["suspected", "suspectedReverse"]],
+    [[1, 5], 74, ["suspected"], ["suspected", "suspectedReverse"]],
+    [[1, 2], 75, ["guidance"], ["reverse"]],
+    [[5], 89, ["guidance"], ["reverse"]],
+    [[2], 90, ["guidance", "intensiveGuidance"], ["reverse", "intensiveReverse"]],
+    [[0], 95, ["guidance", "intensiveGuidance"], ["reverse", "intensiveReverse"]],
+    [[], 100, ["executed"], ["executed"]],
+  ];
+
+  for (const [missed, highScore, highOutcome, lowOutcome] of cases) {
+    for (const reversed of [false, true]) {
+      const ticket = await sealQuiz({
+        id: crypto.randomUUID(), locale: "ja", ids: questions.map((question) => question.id), points,
+        bankRevision: latest.revision, expiresAt: Date.now() + 60_000, survey: false,
+      }, env.QUIZ_SECRET);
+      const answers = questions.map(({ inmu }, index) => missed.includes(index) !== reversed ? !inmu : inmu);
+      const response = await worker.fetch(new Request("http://localhost/api/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticket, answers }),
+      }), env);
+      assert.equal(response.status, 200);
+      const { score, verdict, verdictDetail } = await response.json();
+      const [expectedVerdict, expectedDetail] = reversed ? lowOutcome : highOutcome;
+      assert.equal(score, reversed ? MAX_SCORE - highScore : highScore);
+      assert.equal(verdict, expectedVerdict);
+      assert.equal(verdictDetail, expectedDetail);
+    }
   }
 });
 
