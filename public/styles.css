@@ -185,6 +185,49 @@ h2:focus {
   margin: 0;
 }
 
+.bgm-toggle {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--muted);
+  background: var(--paper);
+  border: 1px solid var(--border-paper);
+  border-radius: 2px;
+}
+
+.bgm-toggle:hover {
+  color: var(--ink);
+  border-color: var(--omr-rule);
+}
+
+.bgm-toggle[aria-pressed="true"] {
+  color: var(--paper);
+  background: var(--slate);
+  border-color: var(--slate);
+}
+
+.bgm-toggle[aria-pressed="true"]:hover {
+  background: var(--slate-hover);
+}
+
+.bgm-toggle svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.bgm-toggle .bgm-waves,
+.bgm-toggle[aria-pressed="true"] .bgm-cross {
+  display: none;
+}
+
+.bgm-toggle[aria-pressed="true"] .bgm-waves {
+  display: inline;
+}
+
 .locale-picker select {
   padding: 4px 10px;
   min-height: 32px;

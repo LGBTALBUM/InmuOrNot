@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { createReadStream, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { DatabaseSync } from "node:sqlite";
@@ -16,6 +16,7 @@ const assets = new Map([
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
   ["/copy.js", ["copy.js", "text/javascript; charset=utf-8"]],
   ["/survey.js", ["survey.js", "text/javascript; charset=utf-8"]],
+  ["/music/Mf.ogg", ["music/Mf.ogg", "audio/ogg"]],
 ]);
 
 export function openLocalDb(filename = ":memory:") {
@@ -86,8 +87,47 @@ export function createDevServer(db, surveyPercent = 100) {
         outgoing.writeHead(404).end();
         return;
       }
+      const file = new URL("../public/" + asset[0], import.meta.url);
+      if (asset[1] === "audio/ogg") {
+        const size = statSync(file).size;
+        const headers = {
+          "Content-Type": asset[1],
+          "Cache-Control": "no-store",
+          "Accept-Ranges": "bytes",
+        };
+        let start = 0;
+        let end = size - 1;
+        let status = 200;
+        const range = incoming.method === "GET" ? incoming.headers.range : undefined;
+        const match = typeof range === "string" && /^bytes=(\d*)-(\d*)$/.exec(range);
+        if (match && (match[1] || match[2])) {
+          if (match[1]) {
+            start = Number(match[1]);
+            if (match[2]) end = Math.min(end, Number(match[2]));
+          } else {
+            start = Math.max(0, size - Number(match[2]));
+          }
+          if (start >= size || start > end) {
+            outgoing.writeHead(416, { ...headers, "Content-Range": `bytes */${size}` }).end();
+            return;
+          }
+          status = 206;
+          headers["Content-Range"] = `bytes ${start}-${end}/${size}`;
+        }
+        headers["Content-Length"] = Math.max(0, end - start + 1);
+        outgoing.writeHead(status, headers);
+        if (incoming.method === "HEAD" || size === 0) {
+          outgoing.end();
+        } else {
+          const stream = createReadStream(file, { start, end });
+          stream.on("error", (error) => outgoing.destroy(error));
+          outgoing.on("close", () => stream.destroy());
+          stream.pipe(outgoing);
+        }
+        return;
+      }
       outgoing.writeHead(200, { "Content-Type": asset[1], "Cache-Control": "no-store" });
-      outgoing.end(incoming.method === "HEAD" ? undefined : readFileSync(new URL("../public/" + asset[0], import.meta.url)));
+      outgoing.end(incoming.method === "HEAD" ? undefined : readFileSync(file));
     } catch (error) {
       console.error(error.message);
       if (!outgoing.headersSent) outgoing.writeHead(500);
