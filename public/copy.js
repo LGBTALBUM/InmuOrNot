@@ -1,5 +1,6 @@
 export const copy = {
   "zh-Hans": {
+    bgm: "背景音乐",
     language: "界面语言", meta: "10 道题 · 限时 2 分钟", title: "淫梦厨调查", department: "风纪委员会",
     story: "你被风纪委员抓去调查是不是淫梦厨了。请如实作答。",
     intro: "是淫梦梗选 ○，不是选 ×。限时两分钟，答不完也会被抓起来。",
@@ -54,6 +55,7 @@ export const copy = {
     },
   },
   ja: {
+    bgm: "背景音楽",
     language: "表示言語", meta: "全10問・制限時間2分", title: "淫夢厨調査票", department: "風紀委員会",
     story: "淫夢厨かどうか調べるため、風紀委員に連れてこられました。正直に答えてください。",
     intro: "淫夢ネタなら○、違うなら×。制限時間は2分、時間切れでも捕まります。",
@@ -112,6 +114,7 @@ export const copy = {
     },
   },
   ko: {
+    bgm: "배경 음악",
     language: "표시 언어", meta: "10문항 · 제한 시간 2분", title: "음몽 팬 조사표", department: "선도부",
     story: "음몽 팬인지 조사하겠다며 선도부가 당신을 데려왔습니다. 솔직하게 답해 주세요.",
     intro: "음몽 밈이면 ○, 아니면 ×를 고르세요. 제한 시간 2분 안에 다 풀지 못해도 붙잡힙니다.",
@@ -170,6 +173,7 @@ export const copy = {
     },
   },
   en: {
+    bgm: "Background music",
     language: "Interface language", meta: "10 questions · 2-minute limit", title: "Inmu Fan Investigation", department: "Disciplinary Committee",
     story: "The disciplinary committee brought you in to find out if you’re an Inmu fan. Answer honestly.",
     intro: "Choose ○ for an Inmu meme and × otherwise. Finish within 2 minutes or the committee catches you.",
@@ -229,6 +233,7 @@ export const copy = {
   },
 
   "zh-TW": {
+    bgm: "背景音樂",
     language: "介面語言", meta: "10 題 · 限時 2 分鐘", title: "淫夢廚調查", department: "風紀委員會",
     story: "你被風紀委員抓來調查是不是淫夢廚了。請如實作答。",
     intro: "是淫夢梗選 ○，不是選 ×。限時兩分鐘，答不完也會被抓起來。",
@@ -283,6 +288,7 @@ export const copy = {
     },
   },
   "ca-ES": {
+    bgm: "Música de fons",
     language: "Idioma de la interfície", meta: "10 preguntes · límit de 2 minuts",
     title: "Investigació de fans d'Inmu", department: "Comissió de disciplina",
     story: "La comissió de disciplina t'ha portat per esbrinar si ets fan d'Inmu. Respon amb sinceritat.",

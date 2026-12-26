@@ -27,6 +27,14 @@
           <input id="original-default" type="checkbox">
           <span id="original-label"></span>
         </label>
+        <button id="bgm-toggle" type="button" class="bgm-toggle" aria-label="BGM" aria-pressed="true" title="BGM">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.8"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 9H7L12 5V19L7 15H3Z" />
+            <path class="bgm-waves" d="M15 9A4.2 4.2 0 0 1 15 15M18 6A8.5 8.5 0 0 1 18 18" />
+            <path class="bgm-cross" d="M16 10L21 15M21 10L16 15" />
+          </svg>
+        </button>
         <label class="locale-picker">
           <span id="language-label" class="sr-only">语言</span>
           <select id="locale" aria-labelledby="language-label">
@@ -41,6 +49,7 @@
       </div>
     </div>
   </header>
+  <audio id="bgm" src="/music/Mf.ogg" preload="none" loop></audio>
 
   <main class="page">
     <div class="paper-stack">

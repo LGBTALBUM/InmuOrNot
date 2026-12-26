@@ -3,6 +3,52 @@ import { surveyOptions } from "./survey.js";
 
 const byId = (id) => document.getElementById(id);
 const picker = byId("locale");
+const bgm = byId("bgm");
+const bgmToggle = byId("bgm-toggle");
+
+let bgmEnabled = true;
+let bgmRequest = 0;
+try {
+  bgmEnabled = localStorage.getItem("quiz-bgm-enabled") !== "false";
+} catch { /* Optional preference. */ }
+
+function syncBgm() {
+  bgmToggle.setAttribute("aria-pressed", String(bgmEnabled));
+}
+
+function playBgm() {
+  if (!bgmEnabled || !bgm.paused) return;
+  const request = ++bgmRequest;
+  void bgm.play().catch((failure) => {
+    if (request !== bgmRequest || !bgmEnabled) return;
+    // Autoplay may require a user gesture. Retry on the next interaction.
+    if (failure.name === "NotAllowedError" || failure.name === "AbortError") return;
+    bgmEnabled = false;
+    syncBgm();
+  });
+}
+
+bgmToggle.addEventListener("click", () => {
+  bgmEnabled = !bgmEnabled;
+  try { localStorage.setItem("quiz-bgm-enabled", String(bgmEnabled)); } catch { /* Optional preference. */ }
+  if (bgmEnabled) {
+    playBgm();
+  } else {
+    ++bgmRequest;
+    bgm.pause();
+  }
+  syncBgm();
+});
+
+function resumeBgmOnInteraction(event) {
+  if (!event.isTrusted || bgmToggle.contains(event.target)) return;
+  if (event.type === "keydown" && (event.ctrlKey || event.metaKey || event.altKey)) return;
+  playBgm();
+}
+document.addEventListener("click", resumeBgmOnInteraction, true);
+document.addEventListener("keydown", resumeBgmOnInteraction, true);
+syncBgm();
+playBgm();
 const originalDefault = byId("original-default");
 const surveyForm = byId("survey-form");
 const surveyModal = byId("survey-modal");
@@ -48,6 +94,8 @@ function setLocale(next) {
   const strings = copy[language];
   picker.value = language;
   document.documentElement.lang = language;
+  bgmToggle.setAttribute("aria-label", strings.bgm);
+  bgmToggle.title = strings.bgm;
   try { localStorage.setItem("quiz-locale", language); } catch { /* Optional preference. */ }
   byId("original-option").hidden = language === "ja";
 
