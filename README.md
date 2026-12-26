@@ -15,3 +15,7 @@ mise run dev
 ## 许可
 
 程序代码按 [GNU AGPL v3](LICENSE)。题库的原创编排和项目可授权的内容按 [CC BY-SA 4.0](data/LICENSE.md)。
+
+### 背景音乐
+
+`public/music/Mf.ogg` 是 [LGBTALBUM](https://github.com/LGBTALBUM) 改编的《INMU KING》8-bit 版本。改编者有权授权的原创贡献采用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。

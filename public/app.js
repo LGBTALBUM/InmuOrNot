@@ -6,10 +6,10 @@ const picker = byId("locale");
 const bgm = byId("bgm");
 const bgmToggle = byId("bgm-toggle");
 
-let bgmEnabled = true;
+let bgmEnabled = false;
 let bgmRequest = 0;
 try {
-  bgmEnabled = localStorage.getItem("quiz-bgm-enabled") !== "false";
+  bgmEnabled = localStorage.getItem("quiz-bgm-enabled") === "true";
 } catch { /* Optional preference. */ }
 
 function syncBgm() {
